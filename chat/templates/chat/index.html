@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block body %}
+<div class="shell">
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">Buildbench</span>
+    </div>
+
+    <button type="button" class="btn btn-outline btn-block" id="new-chat">New conversation</button>
+
+    <section class="sidebar-section">
+      <h2 class="eyebrow">Knowledge base</h2>
+      <p class="kb-status"><span class="dot dot-idle" aria-hidden="true"></span>Not connected</p>
+      <ul class="kb-list">
+        <li>PCWorld: Build vs. buy in 2026</li>
+        <li>Kingston: Top 10 build mistakes</li>
+        <li>Micro Center: Choosing PC parts</li>
+        <li>Dave's Computers: Assembly mistakes</li>
+        <li>WIRED: The challenge of building a PC</li>
+      </ul>
+    </section>
+
+    <footer class="sidebar-footer">
+      <p>Answers will cite their sources. Double-check compatibility before you buy.</p>
+    </footer>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <button type="button" class="icon-btn menu-btn" id="menu-toggle" aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="false">
+        <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 4.5h14M2 9h14M2 13.5h14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+      </button>
+      <h1 class="topbar-title">PC building assistant</h1>
+    </header>
+
+    <div class="thread" id="thread" aria-live="polite">
+      <section class="empty" id="empty-state">
+        <p class="eyebrow">Ask about parts, compatibility, or assembly</p>
+        <h2 class="empty-title">What are you building?</h2>
+        <ol class="suggestions">
+          {% for suggestion in suggestions %}
+          <li>
+            <button type="button" class="suggestion" data-prompt="{{ suggestion }}">
+              <span class="suggestion-index">{{ forloop.counter|stringformat:"02d" }}</span>
+              <span>{{ suggestion }}</span>
+            </button>
+          </li>
+          {% endfor %}
+        </ol>
+      </section>
+    </div>
+
+    <form class="composer" id="composer" action="{% url 'chat:send_message' %}" method="post">
+      {% csrf_token %}
+      <div class="composer-box">
+        <label for="message" class="visually-hidden">Message</label>
+        <textarea id="message" name="message" rows="1" maxlength="2000" placeholder="Ask about a part, a build, or a problem…" required></textarea>
+        <button type="submit" class="btn btn-primary" id="send">Send</button>
+      </div>
+      <p class="composer-hint"><kbd>Enter</kbd> to send · <kbd>Shift</kbd> + <kbd>Enter</kbd> for a new line</p>
+    </form>
+  </main>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{% static 'chat/js/chat.js' %}" defer></script>
+{% endblock %}
