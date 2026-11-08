@@ -1,3 +1,73 @@
 from django.db import models
 
-# Create your models here.
+
+class KnowledgeSource(models.Model):
+    """A developer-maintained document that can be loaded into the knowledge base."""
+
+    title = models.CharField(max_length=200)
+    source_type = models.CharField(max_length=50, default='web')
+    location = models.CharField(max_length=1000)
+    configuration = models.JSONField(default=dict, blank=True)
+    enabled = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['title', 'source_type', 'location']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['source_type', 'location'],
+                name='unique_knowledge_source_location',
+            ),
+        ]
+
+    def __str__(self):
+        return self.title
+
+
+class DocumentChunk(models.Model):
+    """A searchable piece of a loaded knowledge source."""
+
+    source = models.ForeignKey(
+        KnowledgeSource,
+        on_delete=models.CASCADE,
+        related_name='chunks',
+    )
+    position = models.PositiveIntegerField()
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['source_id', 'position']
+        constraints = [
+            models.UniqueConstraint(
+                fields=['source', 'position'],
+                name='unique_chunk_position_per_source',
+            ),
+        ]
+
+    def __str__(self):
+        return f'{self.source} — chunk {self.position}'
+
+
+class KnowledgeBaseState(models.Model):
+    """Singleton record describing the latest knowledge-base operation."""
+
+    class Status(models.TextChoices):
+        EMPTY = 'empty', 'Empty'
+        LOADING = 'loading', 'Loading'
+        READY = 'ready', 'Ready'
+        ERROR = 'error', 'Error'
+
+    status = models.CharField(
+        max_length=10,
+        choices=Status.choices,
+        default=Status.EMPTY,
+    )
+    generation = models.PositiveIntegerField(default=0)
+    last_reload_started_at = models.DateTimeField(null=True, blank=True)
+    last_reloaded_at = models.DateTimeField(null=True, blank=True)
+    error = models.TextField(blank=True)
+
+    def __str__(self):
+        return f'Knowledge base: {self.get_status_display()}'

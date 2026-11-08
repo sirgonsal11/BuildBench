@@ -1,0 +1,88 @@
+{% extends "base.html" %}
+
+{% block title %}Knowledge base · Buildbench{% endblock %}
+
+{% block body %}
+<main class="admin-shell">
+  <header class="admin-header">
+    <div>
+      <p class="eyebrow">Administrator</p>
+      <h1>Knowledge base</h1>
+      <p class="admin-intro">Manage the indexed copy used by the chatbot. Dataset sources are maintained separately.</p>
+    </div>
+    <nav class="admin-nav" aria-label="Administrator navigation">
+      <a href="{% url 'admin:chat_knowledgesource_changelist' %}">Manage dataset</a>
+      <a href="{% url 'chat:index' %}">Back to chat</a>
+    </nav>
+  </header>
+
+  {% if messages %}
+  <div class="notices" aria-live="polite">
+    {% for message in messages %}
+    <p class="notice notice-{{ message.tags }}">{{ message }}</p>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <section class="admin-card" aria-labelledby="status-heading">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Current state</p>
+        <h2 id="status-heading">{{ kb_status.status|title }}</h2>
+      </div>
+      <span class="status-badge status-{{ kb_status.status }}">{{ kb_status.status }}</span>
+    </div>
+
+    <dl class="status-grid">
+      <div><dt>Enabled sources</dt><dd>{{ kb_status.source_count }}</dd></div>
+      <div><dt>Indexed chunks</dt><dd>{{ kb_status.chunk_count }}</dd></div>
+      <div><dt>Generation</dt><dd>{{ kb_status.generation }}</dd></div>
+      <div>
+        <dt>Last successful reload</dt>
+        <dd>{% if kb_status.last_reloaded_at %}{{ kb_status.last_reloaded_at|date:"M j, Y, g:i a T" }}{% else %}Never{% endif %}</dd>
+      </div>
+    </dl>
+
+    {% if kb_status.error %}
+    <p class="operation-error"><strong>Last error:</strong> {{ kb_status.error }}</p>
+    {% endif %}
+
+    <div class="admin-actions">
+      <form action="{% url 'chat:knowledge_base_reload' %}" method="post">
+        {% csrf_token %}
+        <button class="btn btn-primary" type="submit">Reload knowledge base</button>
+      </form>
+      <form action="{% url 'chat:knowledge_base_clear' %}" method="post" onsubmit="return confirm('Clear all indexed knowledge? Dataset sources will be kept.');">
+        {% csrf_token %}
+        <button class="btn btn-danger" type="submit">Clear indexed knowledge</button>
+      </form>
+    </div>
+  </section>
+
+  <section class="admin-card" aria-labelledby="sources-heading">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Dataset</p>
+        <h2 id="sources-heading">Configured sources</h2>
+      </div>
+      <a class="btn btn-outline" href="{% url 'admin:chat_knowledgesource_add' %}">Add source</a>
+    </div>
+
+    {% if sources %}
+    <ul class="source-list">
+      {% for source in sources %}
+      <li>
+        <div>
+          <a href="{% url 'admin:chat_knowledgesource_change' source.id %}">{{ source.title }}</a>
+          <span>{{ source.source_type }} · {{ source.location }}</span>
+        </div>
+        <span class="source-state">{% if source.enabled %}Enabled{% else %}Disabled{% endif %}</span>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-copy">No sources are configured. Add a source before reloading.</p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

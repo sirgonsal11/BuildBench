@@ -1,7 +1,12 @@
 import json
+from unittest.mock import patch
 
+from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
+
+from . import knowledge_base
+from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 
 
 class ChatPageTests(TestCase):
@@ -31,5 +36,175 @@ class SendMessageTests(TestCase):
         response = self.post('not json')
         self.assertEqual(response.status_code, 400)
 
+    def test_rejects_non_object_json(self):
+        response = self.post(json.dumps(['not', 'an', 'object']))
+        self.assertEqual(response.status_code, 400)
+
     def test_rejects_get(self):
         self.assertEqual(self.client.get(self.url).status_code, 405)
+
+
+class KnowledgeBaseServiceTests(TestCase):
+    def setUp(self):
+        self.source = KnowledgeSource.objects.create(
+            title='PC Building Guide',
+            source_type='web',
+            location='https://example.com/guide',
+        )
+
+    def test_source_service_contract(self):
+        added = knowledge_base.add_source(
+            title='Parts Guide',
+            source_type='web',
+            location='https://example.com/parts',
+        )
+        knowledge_base.update_source(
+            added['id'],
+            title='Updated Parts Guide',
+            enabled=False,
+        )
+        saved = KnowledgeSource.objects.get(pk=added['id'])
+
+        self.assertEqual(saved.title, 'Updated Parts Guide')
+        self.assertFalse(saved.enabled)
+        self.assertEqual(len(knowledge_base.list_sources()), 2)
+        self.assertTrue(knowledge_base.remove_source(added['id']))
+
+    def test_reload_builds_chunks_and_retrieve_returns_stable_shape(self):
+        result = knowledge_base.reload_knowledge_base(
+            loaders={
+                'web': lambda source: (
+                    'GPU compatibility and power supply guidance. ' * 40
+                ),
+            },
+        )
+
+        self.assertEqual(result['status'], KnowledgeBaseState.Status.READY)
+        self.assertGreater(result['chunk_count'], 1)
+        match = knowledge_base.retrieve('GPU power', limit=1)[0]
+        self.assertEqual(
+            set(match),
+            {
+                'chunk_id',
+                'source_id',
+                'content',
+                'source_title',
+                'source_type',
+                'source_reference',
+                'source_url',
+                'score',
+            },
+        )
+        self.assertEqual(match['source_title'], self.source.title)
+
+    def test_clear_removes_chunks_but_preserves_dataset(self):
+        knowledge_base.reload_knowledge_base(
+            loaders={'web': lambda source: 'Useful document text'},
+        )
+        result = knowledge_base.clear_knowledge_base()
+
+        self.assertEqual(result['status'], KnowledgeBaseState.Status.EMPTY)
+        self.assertEqual(result['chunk_count'], 0)
+        self.assertTrue(KnowledgeSource.objects.filter(pk=self.source.pk).exists())
+
+    def test_failed_reload_preserves_previous_generation(self):
+        knowledge_base.reload_knowledge_base(
+            loaders={'web': lambda source: 'Known good content'},
+        )
+        old_generation = knowledge_base.get_knowledge_base_status()['generation']
+
+        def fail(_source):
+            raise RuntimeError('source unavailable')
+
+        with self.assertRaises(knowledge_base.KnowledgeBaseError):
+            knowledge_base.reload_knowledge_base(loaders={'web': fail})
+
+        status = knowledge_base.get_knowledge_base_status()
+        self.assertEqual(status['status'], KnowledgeBaseState.Status.ERROR)
+        self.assertEqual(status['generation'], old_generation)
+        self.assertEqual(DocumentChunk.objects.get().content, 'Known good content')
+
+    def test_new_ingestion_type_and_preprocessor_use_existing_reload_contract(self):
+        self.source.source_type = 'future-file-loader'
+        self.source.location = 'documents/build-guide.txt'
+        self.source.save()
+
+        knowledge_base.reload_knowledge_base(
+            loaders={
+                'future-file-loader': lambda source: 'REMOVE useful file content',
+            },
+            preprocessor=lambda text: text.replace('REMOVE ', ''),
+        )
+
+        chunk = DocumentChunk.objects.get()
+        self.assertEqual(chunk.content, 'useful file content')
+        result = knowledge_base.retrieve('useful')[0]
+        self.assertEqual(result['source_type'], 'future-file-loader')
+        self.assertEqual(result['source_reference'], 'documents/build-guide.txt')
+        self.assertIsNone(result['source_url'])
+
+
+class KnowledgeBaseAdminTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff = user_model.objects.create_user(
+            username='admin',
+            password='password',
+            is_staff=True,
+        )
+
+    def test_dashboard_requires_staff_user(self):
+        response = self.client.get(reverse('chat:knowledge_base_dashboard'))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn('/admin/login/', response.url)
+
+    def test_staff_can_view_dashboard_and_status_api(self):
+        self.client.force_login(self.staff)
+        KnowledgeSource.objects.create(
+            title='Rendered Guide',
+            source_type='web',
+            location='https://example.com/rendered-guide',
+        )
+
+        dashboard = self.client.get(reverse('chat:knowledge_base_dashboard'))
+        status = self.client.get(reverse('chat:knowledge_base_status_api'))
+
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertContains(dashboard, 'Knowledge base')
+        self.assertContains(dashboard, 'Rendered Guide')
+        self.assertEqual(status.status_code, 200)
+        self.assertEqual(status.json()['status'], 'empty')
+
+    def test_staff_can_clear_through_api(self):
+        self.client.force_login(self.staff)
+        source = KnowledgeSource.objects.create(
+            title='Guide',
+            source_type='web',
+            location='https://example.com/guide',
+        )
+        DocumentChunk.objects.create(source=source, position=0, content='Old content')
+
+        response = self.client.post(reverse('chat:knowledge_base_clear_api'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['chunk_count'], 0)
+        self.assertTrue(KnowledgeSource.objects.filter(pk=source.pk).exists())
+
+    @patch('chat.views.knowledge_base.reload_knowledge_base')
+    def test_staff_can_reload_through_api(self, reload_mock):
+        reload_mock.return_value = {
+            'status': 'ready',
+            'generation': 1,
+            'source_count': 1,
+            'chunk_count': 2,
+            'last_reload_started_at': None,
+            'last_reloaded_at': None,
+            'error': None,
+        }
+        self.client.force_login(self.staff)
+
+        response = self.client.post(reverse('chat:knowledge_base_reload_api'))
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['chunk_count'], 2)
+        reload_mock.assert_called_once_with()

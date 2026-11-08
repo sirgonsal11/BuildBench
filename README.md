@@ -34,6 +34,45 @@ templates/base.html
 returns `{"reply": "...", "sources": [{"title": "...", "url": "..."}]}`.
 Sources render as numbered citations under the reply.
 
+## Knowledge-base management (User Stories 5 and 11)
+
+Dataset sources and indexed chunks are stored separately. Developers maintain
+the source list in Django Admin; administrators use the website dashboard to
+clear or rebuild the indexed copy.
+
+1. Run `python manage.py migrate`.
+2. Create an administrator with `python manage.py createsuperuser`.
+3. Add or edit dataset sources under `/admin/chat/knowledgesource/`.
+4. Open `/knowledge-base/` to inspect status, reload all enabled sources, or
+   clear indexed knowledge. Clearing does not delete the configured sources.
+
+The administrator JSON endpoints are session-authenticated, CSRF-protected, and
+restricted to staff users:
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/api/admin/knowledge-base/status/` | Current status and counts |
+| `POST` | `/api/admin/knowledge-base/reload/` | Atomically rebuild indexed chunks |
+| `POST` | `/api/admin/knowledge-base/clear/` | Delete indexed chunks only |
+
+Other user stories should import `chat.knowledge_base` rather than access its
+models directly. Its public service boundary consists of:
+
+- `list_sources`, `add_source`, `update_source`, `remove_source`
+- `get_knowledge_base_status`, `clear_knowledge_base`, `reload_knowledge_base`
+- `retrieve(query, limit=5)`
+
+`KnowledgeSource` uses the generic fields `source_type`, `location`, and
+`configuration`. The current `web` loader scrapes HTTP(S) pages; later ingestion
+stories can register file or API loaders without changing the reload workflow.
+Likewise, `preprocess_text` is an explicit cleaning extension point.
+
+`retrieve` currently uses a small local keyword implementation and returns
+stable chunk/source identifiers, content, source metadata, and a score. Keeping
+that response shape allows a vector database or embedding retriever to replace
+the local implementation without changing chat consumers, while citation and
+logging stories can retain the exact chunk and source identifiers used.
+
 ## Deploying
 
 Settings read from environment variables:
