@@ -14,6 +14,9 @@ from tempfile import TemporaryDirectory
 from django.core.files.uploadedfile import SimpleUploadedFile
 from pypdf import PdfWriter
 
+from urllib.error import HTTPError
+from pathlib import Path
+
 
 class ChatPageTests(TestCase):
     def test_index_renders(self):
@@ -297,6 +300,35 @@ class KnowledgeBaseServiceTests(TestCase):
         self.assertIn("DIMMA2", matches[0]["content"])
         self.assertEqual(matches[0]["source_url"], f"{url}#page=2")
 
+    def test_uploaded_pdf_from_webpage_cites_stored_file_and_preserves_original_url(self):
+        # The web source from setUp is unrelated to this PDF reload.
+        self.source.enabled = False
+        self.source.save(update_fields=["enabled"])
+
+        article_url = "https://example.com/articles/memory-guide"
+        fixture = Path(__file__).resolve().parents[1] / "ingestion" / "fixtures" / "memory-guide.pdf"
+
+        with TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                source = KnowledgeSource.objects.create(
+                    title="Memory guide",
+                    source_type="pdf",
+                    location=article_url,
+                    uploaded_file=SimpleUploadedFile(
+                        "memory-guide.pdf",
+                        fixture.read_bytes(),
+                        content_type="application/pdf",
+                    ),
+                )
+
+                knowledge_base.reload_knowledge_base()
+                matches = knowledge_base.retrieve("DIMMA2")
+
+                self.assertEqual(len(matches), 1)
+                self.assertEqual(matches[0]["source_id"], source.pk)
+                self.assertEqual(matches[0]["source_reference"], article_url)
+                self.assertEqual(matches[0]["source_url"], f"{source.uploaded_file.url}#page=2")
+
 class KnowledgeBaseAdminTests(TestCase):
     def setUp(self):
         user_model = get_user_model()
@@ -361,3 +393,34 @@ class KnowledgeBaseAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['chunk_count'], 2)
         reload_mock.assert_called_once_with()
+
+    @patch("chat.knowledge_base.urlopen")
+    def test_blocked_web_source_offers_pdf_upload(self, urlopen_mock):
+        url = "https://example.com/pc-parts"
+        title = "PC parts guide"
+        urlopen_mock.side_effect = HTTPError(url, 403, "Forbidden", {}, None)
+
+        # Django Admin requires permission to add knowledge sources.
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=["is_superuser"])
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            reverse("admin:chat_knowledgesource_add"),
+            {
+                "title": title,
+                "source_type": "web",
+                "location": url,
+                "configuration": "{}",
+                "enabled": "on",
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "upload a PDF instead")
+        form = response.context["adminform"].form
+        self.assertIn("location", form.errors)
+        self.assertEqual(form["title"].value(), title)
+        self.assertEqual(form["location"].value(), url)
+        self.assertFalse(KnowledgeSource.objects.filter(location=url).exists())

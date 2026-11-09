@@ -109,8 +109,12 @@ def load_pdf_source(source):
     if not file_name:
         raise KnowledgeBaseError(f'{source["title"]} has no uploaded PDF.')
 
+    citation_url = source["location"]
+    if not urlparse(citation_url).path.lower().endswith(".pdf"):
+        citation_url = default_storage.url(file_name)
+
     with default_storage.open(file_name, "rb") as file:
-        return readers.read_pdf(file, source["title"], source["location"])
+        return readers.read_pdf(file, source["title"], citation_url)
 
 # Story 6 can add providers here without changing reload, storage, or callers.
 SOURCE_LOADERS = {
