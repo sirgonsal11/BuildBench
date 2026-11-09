@@ -57,7 +57,7 @@ def split_passages(text: str, size: int = 1000, overlap: int = 150) -> list[str]
     return passages
 
 def prepare_chunks(document: dict[str, str], target_chars: int = 1000) -> list[dict]:
-    """Group cleaned lines into passages and keep each passage's citation."""
+    """Clean and chunk a document while preserving its citation."""
     if target_chars < 1:
         raise ValueError("target_chars must be positive.")
 
@@ -65,24 +65,11 @@ def prepare_chunks(document: dict[str, str], target_chars: int = 1000) -> list[d
     if not text:
         raise ValueError("The document has no text to chunk.")
 
-    passages = split_passages(text, size=target_chars, overlap=min(150, target_chars - 1))
-    current = ""
-
-    for line in text.splitlines(keepends=True):
-        if current.strip() and len(current) + len(line) > target_chars:
-            passage = current.strip()
-            passages.append(passage)
-
-            previous_line = passage.splitlines()[-1] + "\n"
-            if len(previous_line) + len(line) <= target_chars:
-                current = previous_line
-            else:
-                current = ""
-
-        current += line
-
-    if current.strip():
-        passages.append(current.strip())
+    passages = split_passages(
+        text,
+        size=target_chars,
+        overlap=min(150, target_chars - 1),
+    )
 
     return [
         {
@@ -92,5 +79,4 @@ def prepare_chunks(document: dict[str, str], target_chars: int = 1000) -> list[d
             "text": passage,
         }
         for index, passage in enumerate(passages)
-        if passage
     ]
