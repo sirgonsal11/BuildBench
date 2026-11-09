@@ -183,6 +183,54 @@ class KnowledgeBaseServiceTests(TestCase):
         self.assertIn("Check the manual for supported RAM slots.", matches[0]["content"])
         self.assertNotIn("Shop all products", matches[0]["content"])
 
+    @patch("chat.knowledge_base.urlopen")
+    def test_web_reload_preserves_heading_and_instruction_on_separate_lines(
+        self, urlopen_mock
+    ):
+        response = urlopen_mock.return_value.__enter__.return_value
+        response.read.return_value = b"""
+            <article>
+                <h1>Motherboard guide</h1>
+                <h2>Installing memory</h2>
+                <p>Check the manual for supported RAM slots.</p>
+            </article>
+        """
+        response.headers.get_content_charset.return_value = "utf-8"
+
+        knowledge_base.reload_knowledge_base()
+
+        matches = knowledge_base.retrieve("RAM slots", limit=1)
+        self.assertEqual(len(matches), 1)
+        self.assertIn(
+            "Installing memory\nCheck the manual for supported RAM slots.",
+            matches[0]["content"],
+        )
+
+    def test_reload_repeats_previous_instruction_at_chunk_boundary(self):
+        intro = "Background on memory installation. " * 21
+        instruction = (
+            "Keep the motherboard manual open while installing memory. "
+            "The manual identifies the recommended slots for two modules "
+            "and explains how the slot labels correspond to the markings "
+            "printed beside the sockets."
+        )
+        follow_up = (
+            "Use it to identify the correct pair of slots before installing "
+            "either module."
+        )
+        text = "\n".join([intro.strip(), instruction, follow_up])
+
+        knowledge_base.reload_knowledge_base(
+            loaders={"web": lambda source: text},
+        )
+
+        chunks = list(
+            DocumentChunk.objects.filter(source=self.source).order_by("position")
+        )
+        self.assertEqual(len(chunks), 2)
+        self.assertTrue(chunks[0].content.endswith(instruction))
+        self.assertTrue(chunks[1].content.startswith(instruction + "\n" + follow_up))
+
 
 class KnowledgeBaseAdminTests(TestCase):
     def setUp(self):

@@ -15,6 +15,8 @@ from django.utils import timezone
 
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 from ingestion.readers import parse_article
+from ingestion.preprocessing import clean_text
+from ingestion.preprocessing import clean_text, split_passages
 
 FETCH_TIMEOUT_SECONDS = 15
 MAX_DOCUMENT_BYTES = 2_000_000
@@ -135,29 +137,13 @@ SOURCE_LOADERS = {
 
 
 def preprocess_text(text):
-    """Default Story 7 extension point for cleaning text before chunking."""
-    return re.sub(r'\s+', ' ', text).strip()
+    """Clean source text while preserving headings and paragraph breaks."""
+    return clean_text(text)
 
 
 def chunk_text(text, size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
-    """Split text into overlapping chunks while preferring word boundaries."""
-    normalized = text.strip()
-    if not normalized:
-        return []
-
-    chunks = []
-    start = 0
-    while start < len(normalized):
-        end = min(start + size, len(normalized))
-        if end < len(normalized):
-            boundary = normalized.rfind(' ', start, end)
-            if boundary > start:
-                end = boundary
-        chunks.append(normalized[start:end].strip())
-        if end == len(normalized):
-            break
-        start = max(end - overlap, start + 1)
-    return chunks
+    """Split preprocessed source text into searchable passages."""
+    return split_passages(text, size=size, overlap=overlap)
 
 
 def _state():
