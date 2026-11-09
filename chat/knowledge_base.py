@@ -6,7 +6,6 @@ then be replaced without changing those callers.
 """
 
 import re
-from html.parser import HTMLParser
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -15,8 +14,9 @@ from django.utils import timezone
 
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 from ingestion.readers import parse_article
-from ingestion.preprocessing import clean_text
 from ingestion.preprocessing import clean_text, split_passages
+from django.core.files.storage import default_storage
+from ingestion import readers
 
 FETCH_TIMEOUT_SECONDS = 15
 MAX_DOCUMENT_BYTES = 2_000_000
@@ -26,31 +26,6 @@ CHUNK_OVERLAP = 150
 
 class KnowledgeBaseError(Exception):
     """A recoverable failure while rebuilding the knowledge base."""
-
-
-class _TextExtractor(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-        self._ignored_depth = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in {'script', 'style', 'noscript'}:
-            self._ignored_depth += 1
-
-    def handle_endtag(self, tag):
-        if tag in {'script', 'style', 'noscript'} and self._ignored_depth:
-            self._ignored_depth -= 1
-
-    def handle_data(self, data):
-        if not self._ignored_depth:
-            text = ' '.join(data.split())
-            if text:
-                self.parts.append(text)
-
-    def text(self):
-        return '\n'.join(self.parts)
-
 
 def _serialize_source(source):
     return {
@@ -129,10 +104,18 @@ def load_web_source(source):
     """Load a source record whose location is an HTTP(S) URL."""
     return fetch_source_text(source['location'])
 
+def load_pdf_source(source):
+    file_name = source["uploaded_file_name"]
+    if not file_name:
+        raise KnowledgeBaseError(f'{source["title"]} has no uploaded PDF.')
+
+    with default_storage.open(file_name, "rb") as file:
+        return readers.read_pdf(file, source["title"], source["location"])
 
 # Story 6 can add providers here without changing reload, storage, or callers.
 SOURCE_LOADERS = {
-    'web': load_web_source,
+    "web": load_web_source,
+    "pdf": load_pdf_source,
 }
 
 
@@ -196,18 +179,34 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text):
         prepared = []
         for source in sources:
             source_record = _serialize_source(source)
+            source_record["uploaded_file_name"] = source.uploaded_file.name
             loader = loaders.get(source.source_type)
             if loader is None:
                 raise KnowledgeBaseError(
                     f'No loader is registered for source type "{source.source_type}".'
                 )
-            chunks = chunk_text(preprocessor(loader(source_record)))
-            if not chunks:
-                raise KnowledgeBaseError(f'{source.title} produced no searchable text.')
-            prepared.extend(
-                DocumentChunk(source=source, position=index, content=content)
-                for index, content in enumerate(chunks)
-            )
+            loaded = loader(source_record)
+            if isinstance(loaded, str):
+                documents = [{"text": loaded, "source_url": ""}]
+            else:
+                documents = loaded
+
+            position = 0
+            for document in documents:
+                passages = chunk_text(preprocessor(document["text"]))
+                for passage in passages:
+                    prepared.append(
+                        DocumentChunk(
+                            source=source,
+                            position=position,
+                            content=passage,
+                            citation_url=document["source_url"],
+                        )
+                    )
+                    position += 1
+
+            if position == 0:
+                raise KnowledgeBaseError(f"{source.title} produced no searchable text.")
 
         with transaction.atomic():
             DocumentChunk.objects.all().delete()
@@ -256,10 +255,8 @@ def retrieve(query, limit=5):
             'source_title': chunk.source.title,
             'source_type': chunk.source.source_type,
             'source_reference': chunk.source.location,
-            'source_url': (
-                chunk.source.location
-                if chunk.source.source_type == 'web'
-                else None
+            'source_url': chunk.citation_url or (
+                chunk.source.location if chunk.source.source_type == 'web' else None
             ),
             'score': score,
         }

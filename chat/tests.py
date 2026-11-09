@@ -8,6 +8,12 @@ from django.urls import reverse
 from . import knowledge_base
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 
+from io import BytesIO
+from tempfile import TemporaryDirectory
+
+from django.core.files.uploadedfile import SimpleUploadedFile
+from pypdf import PdfWriter
+
 
 class ChatPageTests(TestCase):
     def test_index_renders(self):
@@ -231,6 +237,65 @@ class KnowledgeBaseServiceTests(TestCase):
         self.assertTrue(chunks[0].content.endswith(instruction))
         self.assertTrue(chunks[1].content.startswith(instruction + "\n" + follow_up))
 
+    def test_pdf_source_retains_uploaded_file_for_reload(self):
+        buffer = BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        writer.write(buffer)
+        pdf_bytes = buffer.getvalue()
+
+        with TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                source = KnowledgeSource.objects.create(
+                    title="Test motherboard manual",
+                    source_type="pdf",
+                    location="https://example.com/manual.pdf",
+                    uploaded_file=SimpleUploadedFile(
+                        "manual.pdf", pdf_bytes, content_type="application/pdf"
+                    ),
+                )
+
+                saved_source = KnowledgeSource.objects.get(pk=source.pk)
+                with saved_source.uploaded_file.open("rb") as stored_file:
+                    self.assertEqual(stored_file.read(), pdf_bytes)
+
+    @patch("ingestion.readers.read_pdf")
+    def test_pdf_reload_preserves_page_citation(self, read_pdf_mock):
+        # setUp creates a web source. Keep this test focused on the PDF.
+        self.source.enabled = False
+        self.source.save(update_fields=["enabled"])
+
+        url = "https://example.com/manual.pdf"
+        buffer = BytesIO()
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        writer.add_blank_page(width=200, height=200)
+        writer.write(buffer)
+
+        read_pdf_mock.return_value = [{
+            "title": "Motherboard manual (PDF page 2)",
+            "source_url": f"{url}#page=2",
+            "text": "Install the first memory module in DIMMA2.",
+        }]
+
+        with TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                source = KnowledgeSource.objects.create(
+                    title="Motherboard manual",
+                    source_type="pdf",
+                    location=url,
+                    uploaded_file=SimpleUploadedFile(
+                        "manual.pdf", buffer.getvalue(), content_type="application/pdf"
+                    ),
+                )
+                knowledge_base.reload_knowledge_base()
+                matches = knowledge_base.retrieve("DIMMA2")
+
+        read_pdf_mock.assert_called_once()
+        self.assertEqual(len(matches), 1)
+        self.assertEqual(matches[0]["source_id"], source.pk)
+        self.assertIn("DIMMA2", matches[0]["content"])
+        self.assertEqual(matches[0]["source_url"], f"{url}#page=2")
 
 class KnowledgeBaseAdminTests(TestCase):
     def setUp(self):
