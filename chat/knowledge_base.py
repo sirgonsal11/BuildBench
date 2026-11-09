@@ -14,6 +14,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
+from ingestion.readers import parse_article
 
 FETCH_TIMEOUT_SECONDS = 15
 MAX_DOCUMENT_BYTES = 2_000_000
@@ -117,12 +118,9 @@ def fetch_source_text(url):
             raise KnowledgeBaseError('The source is larger than the 2 MB limit.')
         charset = response.headers.get_content_charset() or 'utf-8'
 
-    parser = _TextExtractor()
-    parser.feed(raw.decode(charset, errors='replace'))
-    text = parser.text().strip()
-    if not text:
-        raise KnowledgeBaseError('The source did not contain readable text.')
-    return text
+    html = raw.decode(charset, errors="replace")
+    document = parse_article(html, url)
+    return document["text"]
 
 
 def load_web_source(source):

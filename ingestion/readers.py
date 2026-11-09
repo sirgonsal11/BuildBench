@@ -31,9 +31,9 @@ def parse_article(html: bytes | str, source_url: str) -> dict[str, str]:
     """Extract a title and readable text from article HTML."""
     soup = BeautifulSoup(html, "html.parser")
 
-    article = soup.find("article") or soup.find("main")
+    article = soup.find("article") or soup.find("main") or soup.body
     if article is None:
-        raise ValueError("Could not find an article or main section.")
+        raise ValueError("Could not find an article, main, or body section.")
 
     for element in article.select("nav, aside, footer, script, style"):
         element.decompose()

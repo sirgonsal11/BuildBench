@@ -143,6 +143,46 @@ class KnowledgeBaseServiceTests(TestCase):
         self.assertEqual(result['source_reference'], 'documents/build-guide.txt')
         self.assertIsNone(result['source_url'])
 
+    @patch("chat.knowledge_base.urlopen")
+    def test_web_reload_indexes_article_and_skips_navigation(self, urlopen_mock):
+        response = urlopen_mock.return_value.__enter__.return_value
+        response.read.return_value = b"""
+            <article>
+                <nav><p>Shop all products</p></nav>
+                <h1>Motherboard guide</h1>
+                <p>Check the motherboard manual for the correct RAM slots.</p>
+            </article>
+        """
+        response.headers.get_content_charset.return_value = "utf-8"
+
+        knowledge_base.reload_knowledge_base()
+
+        match = knowledge_base.retrieve("RAM slots", limit=1)[0]
+        self.assertIn("Check the motherboard manual", match["content"])
+        self.assertNotIn("Shop all products", match["content"])
+        self.assertEqual(match["source_url"], self.source.location)
+
+    @patch("chat.knowledge_base.urlopen")
+    def test_web_reload_indexes_guide_without_article_or_main(self, urlopen_mock):
+        response = urlopen_mock.return_value.__enter__.return_value
+        response.read.return_value = b"""
+            <html>
+                <head><title>Memory installation guide</title></head>
+                <body>
+                    <nav><p>Shop all products</p></nav>
+                    <p>Check the manual for supported RAM slots.</p>
+                </body>
+            </html>
+        """
+        response.headers.get_content_charset.return_value = "utf-8"
+
+        knowledge_base.reload_knowledge_base()
+
+        matches = knowledge_base.retrieve("RAM slots", limit=1)
+        self.assertEqual(len(matches), 1)
+        self.assertIn("Check the manual for supported RAM slots.", matches[0]["content"])
+        self.assertNotIn("Shop all products", matches[0]["content"])
+
 
 class KnowledgeBaseAdminTests(TestCase):
     def setUp(self):
