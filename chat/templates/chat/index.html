@@ -24,6 +24,9 @@
     </section>
 
     <footer class="sidebar-footer">
+      {% if request.user.is_staff %}
+      <a class="admin-link" href="{% url 'chat:knowledge_base_dashboard' %}">Manage knowledge base</a>
+      {% endif %}
       <p>Answers will cite their sources. Double-check compatibility before you buy.</p>
     </footer>
   </aside>
