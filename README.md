@@ -34,6 +34,25 @@ templates/base.html
 returns `{"reply": "...", "sources": [{"title": "...", "url": "..."}]}`.
 Sources render as numbered citations under the reply.
 
+### Evaluate response accuracy
+
+Run the evaluator against the bundled true/false and multiple-choice questions:
+
+```bash
+python manage.py evaluate_chat
+```
+
+Pass `--file path/to/questions.json` to use another question set. The JSON file
+must contain a non-empty `questions` array. Each item has a unique `id`, a
+`type` (`true_false` or `multiple_choice`), a `question`, and an `answer`.
+True/false answers are JSON booleans. Multiple-choice items also have an
+`options` object mapping labels to option text, and their answer is one of those
+labels. The evaluator posts every question through `/api/chat/` with empty
+history, requests an answer-only reply, and prints per-question results and
+overall accuracy. Replies must match the expected boolean or option label after
+trimming surrounding whitespace and ignoring case; explanations count as
+incorrect.
+
 ## Deploying
 
 Settings read from environment variables:
