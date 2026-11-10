@@ -6,23 +6,62 @@ then be replaced without changing those callers.
 """
 
 import re
+import time
+from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+from datetime import timedelta
 from html.parser import HTMLParser
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
+from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 
-FETCH_TIMEOUT_SECONDS = 15
+FETCH_TIMEOUT_SECONDS = 10
+MAX_PARALLEL_FETCHES = 8
 MAX_DOCUMENT_BYTES = 2_000_000
 CHUNK_SIZE = 1_000
 CHUNK_OVERLAP = 150
+DEFAULT_RELOAD_BUDGET_SECONDS = 25
+# A reload still marked "loading" this long after its budget ran out was
+# killed (e.g. by a serverless timeout) and will never finish on its own.
+STALE_RELOAD_GRACE = timedelta(seconds=60)
+STALE_RELOAD_MESSAGE = (
+    'The previous reload did not finish (it timed out or was interrupted). '
+    'The previously indexed content is unchanged.'
+)
 
 
 class KnowledgeBaseError(Exception):
     """A recoverable failure while rebuilding the knowledge base."""
+
+
+class ReloadInProgressError(KnowledgeBaseError):
+    """Another reload is currently running."""
+
+
+def _reload_budget_seconds():
+    return getattr(
+        settings,
+        'KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS',
+        DEFAULT_RELOAD_BUDGET_SECONDS,
+    )
+
+
+def _is_stale_reload(state, now=None):
+    if state.status != KnowledgeBaseState.Status.LOADING:
+        return False
+    if state.last_reload_started_at is None:
+        return True
+    now = now or timezone.now()
+    deadline = (
+        state.last_reload_started_at
+        + timedelta(seconds=_reload_budget_seconds())
+        + STALE_RELOAD_GRACE
+    )
+    return now > deadline
 
 
 class _TextExtractor(HTMLParser):
@@ -169,14 +208,18 @@ def _state():
 
 def get_knowledge_base_status():
     state = _state()
+    status, error = state.status, state.error
+    if _is_stale_reload(state):
+        # The process running that reload is gone; don't report it as active.
+        status, error = KnowledgeBaseState.Status.ERROR, STALE_RELOAD_MESSAGE
     return {
-        'status': state.status,
+        'status': status,
         'generation': state.generation,
         'source_count': KnowledgeSource.objects.filter(enabled=True).count(),
         'chunk_count': DocumentChunk.objects.count(),
         'last_reload_started_at': state.last_reload_started_at,
         'last_reloaded_at': state.last_reloaded_at,
-        'error': state.error or None,
+        'error': error or None,
     }
 
 
@@ -201,23 +244,23 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text):
     ingestion methods.
     """
     loaders = SOURCE_LOADERS if loaders is None else loaders
-    sources = list(KnowledgeSource.objects.filter(enabled=True))
-    state = _state()
-    state.status = KnowledgeBaseState.Status.LOADING
-    state.last_reload_started_at = timezone.now()
-    state.error = ''
-    state.save(update_fields=['status', 'last_reload_started_at', 'error'])
+    budget = _reload_budget_seconds()
+    deadline = time.monotonic() + budget
+    started_at = _claim_reload()
+    # Only the reload that set this start time may finish or fail the state;
+    # if it was declared stale and another reload took over, it backs off.
+    owned_state = KnowledgeBaseState.objects.filter(
+        pk=1,
+        status=KnowledgeBaseState.Status.LOADING,
+        last_reload_started_at=started_at,
+    )
 
     try:
+        sources = list(KnowledgeSource.objects.filter(enabled=True))
         prepared = []
-        for source in sources:
-            source_record = _serialize_source(source)
-            loader = loaders.get(source.source_type)
-            if loader is None:
-                raise KnowledgeBaseError(
-                    f'No loader is registered for source type "{source.source_type}".'
-                )
-            chunks = chunk_text(preprocessor(loader(source_record)))
+        loaded = _load_sources(sources, loaders, deadline, budget)
+        for source, text in zip(sources, loaded):
+            chunks = chunk_text(preprocessor(text))
             if not chunks:
                 raise KnowledgeBaseError(f'{source.title} produced no searchable text.')
             prepared.extend(
@@ -226,9 +269,14 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text):
             )
 
         with transaction.atomic():
+            state = owned_state.select_for_update().first()
+            if state is None:
+                raise KnowledgeBaseError(
+                    'The knowledge base was cleared or reloaded while this reload '
+                    'was running, so its results were discarded.'
+                )
             DocumentChunk.objects.all().delete()
             DocumentChunk.objects.bulk_create(prepared)
-            state = _state()
             state.status = (
                 KnowledgeBaseState.Status.READY
                 if prepared
@@ -239,13 +287,82 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text):
             state.error = ''
             state.save()
     except Exception as exc:
-        state = _state()
-        state.status = KnowledgeBaseState.Status.ERROR
-        state.error = str(exc)[:2000]
-        state.save(update_fields=['status', 'error'])
+        owned_state.update(
+            status=KnowledgeBaseState.Status.ERROR,
+            error=str(exc)[:2000],
+        )
+        if isinstance(exc, KnowledgeBaseError):
+            raise
         raise KnowledgeBaseError(str(exc)) from exc
 
     return get_knowledge_base_status()
+
+
+def _claim_reload():
+    """Mark the knowledge base as loading, refusing if a live reload is running."""
+    _state()  # Ensure the singleton row exists before locking it.
+    now = timezone.now()
+    with transaction.atomic():
+        state = KnowledgeBaseState.objects.select_for_update().get(pk=1)
+        if (
+            state.status == KnowledgeBaseState.Status.LOADING
+            and not _is_stale_reload(state, now)
+        ):
+            raise ReloadInProgressError(
+                'A reload is already in progress. Try again when it finishes.'
+            )
+        state.status = KnowledgeBaseState.Status.LOADING
+        state.last_reload_started_at = now
+        state.error = ''
+        state.save(update_fields=['status', 'last_reload_started_at', 'error'])
+    return now
+
+
+def _load_sources(sources, loaders, deadline, budget):
+    """Run each source's loader in parallel and return their texts in order.
+
+    Fails fast on the first loader error, and gives up on loaders still running
+    when the reload budget runs out so the request ends before the platform
+    kills it.
+    """
+    jobs = []
+    for source in sources:
+        loader = loaders.get(source.source_type)
+        if loader is None:
+            raise KnowledgeBaseError(
+                f'No loader is registered for source type "{source.source_type}".'
+            )
+        jobs.append((source, loader, _serialize_source(source)))
+    if not jobs:
+        return []
+
+    pool = ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_FETCHES, len(jobs)))
+    try:
+        futures = [
+            (source, pool.submit(loader, record)) for source, loader, record in jobs
+        ]
+        done, pending = wait(
+            [future for _, future in futures],
+            timeout=max(0, deadline - time.monotonic()),
+            return_when=FIRST_EXCEPTION,
+        )
+        for source, future in futures:
+            if future in done and future.exception() is not None:
+                raise KnowledgeBaseError(
+                    f'{source.title}: {future.exception()}'
+                ) from future.exception()
+        if pending:
+            waiting_on = ', '.join(
+                source.title for source, future in futures if future in pending
+            )
+            raise KnowledgeBaseError(
+                f'Reload exceeded its {budget}-second limit while loading: '
+                f'{waiting_on}. The previously indexed content is unchanged.'
+            )
+        return [future.result() for _, future in futures]
+    finally:
+        # Don't block the request on abandoned fetches; their timeouts end them.
+        pool.shutdown(wait=False, cancel_futures=True)
 
 
 def retrieve(query, limit=5):

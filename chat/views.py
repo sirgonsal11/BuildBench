@@ -105,6 +105,10 @@ def knowledge_base_reload_api(request):
                 'error': str(exc),
                 'knowledge_base': knowledge_base.get_knowledge_base_status(),
             },
-            status=500,
+            status=(
+                409
+                if isinstance(exc, knowledge_base.ReloadInProgressError)
+                else 500
+            ),
         )
     return JsonResponse(result)

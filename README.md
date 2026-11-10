@@ -83,6 +83,33 @@ Settings read from environment variables:
 | `DJANGO_DEBUG` | `0` in production |
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames, e.g. `buildbench.onrender.com` |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Comma-separated origins, e.g. `https://buildbench.onrender.com` |
+| `DATABASE_URL` (or `POSTGRES_URL`) | Hosted Postgres URL. Required on Vercel; local dev falls back to SQLite |
+| `KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS` | Max seconds a reload may run (default `25`); keep it below the function timeout |
+
+### Database on Vercel
+
+Vercel's filesystem is read-only and resets between invocations, so the SQLite
+fallback cannot hold users, sessions, or the knowledge base there. Add a
+Postgres database (e.g. Neon from the Vercel Marketplace) so `DATABASE_URL` or
+`POSTGRES_URL` is set, preferring the pooled connection string. Vercel doesn't
+run migrations, so apply them and create an admin from your machine against
+that database:
+
+```bash
+DATABASE_URL='postgres://…' python manage.py migrate
+DATABASE_URL='postgres://…' python manage.py createsuperuser
+```
+
+Re-run `migrate` whenever a deploy adds migrations.
+
+### Knowledge-base reloads
+
+Reloads run inside the admin's request, so they are time-bounded: sources load
+in parallel, and if the budget runs out the reload fails with the slow sources
+named while the previous index stays live. A reload that was killed anyway
+(e.g. by a platform timeout) shows as an error after its budget plus a minute,
+and can then be retried. Only one reload runs at a time; the API returns `409`
+for a second one.
 
 Build: `pip install -r requirements.txt && python manage.py collectstatic --no-input && python manage.py migrate`
 Start: `gunicorn config.wsgi`

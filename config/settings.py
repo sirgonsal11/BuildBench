@@ -13,6 +13,8 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 from pathlib import Path
 
+import dj_database_url
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -81,12 +83,30 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+# Serverless filesystems (Vercel) are read-only and not persistent, so deployed
+# environments must point DATABASE_URL at a hosted Postgres database. Vercel's
+# Postgres integrations (Neon, Supabase) may expose it as POSTGRES_URL instead.
+# Without either, local development falls back to SQLite.
+DATABASE_URL = os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': (
+        # conn_max_age=0: serverless instances come and go, so don't hold
+        # connections open between requests; use the provider's pooled URL.
+        dj_database_url.parse(DATABASE_URL, conn_max_age=0, conn_health_checks=True)
+        if DATABASE_URL
+        else {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    ),
 }
+
+# Upper bound on one knowledge-base reload, which runs inside a web request.
+# Keep it below the hosting platform's function timeout (Vercel: maxDuration)
+# so a slow source fails cleanly instead of the request being killed mid-reload.
+KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS = int(
+    os.environ.get('KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS', '25')
+)
 
 
 # Password validation

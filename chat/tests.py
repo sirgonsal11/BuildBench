@@ -1,9 +1,12 @@
 import json
+import threading
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
+from django.utils import timezone
 
 from . import knowledge_base
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
@@ -143,6 +146,87 @@ class KnowledgeBaseServiceTests(TestCase):
         self.assertEqual(result['source_reference'], 'documents/build-guide.txt')
         self.assertIsNone(result['source_url'])
 
+    def _mark_loading(self, started_ago):
+        KnowledgeBaseState.objects.update_or_create(
+            pk=1,
+            defaults={
+                'status': KnowledgeBaseState.Status.LOADING,
+                'last_reload_started_at': timezone.now() - started_ago,
+            },
+        )
+
+    @override_settings(KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS=25)
+    def test_reload_refused_while_another_reload_is_running(self):
+        self._mark_loading(timedelta(seconds=5))
+
+        with self.assertRaises(knowledge_base.ReloadInProgressError):
+            knowledge_base.reload_knowledge_base(
+                loaders={'web': lambda source: 'content'},
+            )
+
+        self.assertEqual(
+            knowledge_base.get_knowledge_base_status()['status'],
+            KnowledgeBaseState.Status.LOADING,
+        )
+        self.assertFalse(DocumentChunk.objects.exists())
+
+    @override_settings(KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS=25)
+    def test_interrupted_reload_is_reported_and_can_be_retried(self):
+        self._mark_loading(timedelta(minutes=10))
+
+        status = knowledge_base.get_knowledge_base_status()
+        self.assertEqual(status['status'], KnowledgeBaseState.Status.ERROR)
+        self.assertIn('did not finish', status['error'])
+
+        result = knowledge_base.reload_knowledge_base(
+            loaders={'web': lambda source: 'Recovered content'},
+        )
+        self.assertEqual(result['status'], KnowledgeBaseState.Status.READY)
+        self.assertIsNone(result['error'])
+
+    @override_settings(KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS=0.2)
+    def test_reload_over_budget_fails_and_keeps_previous_content(self):
+        knowledge_base.reload_knowledge_base(
+            loaders={'web': lambda source: 'Known good content'},
+        )
+        release = threading.Event()
+
+        def slow(_source):
+            release.wait(5)
+            return 'Too late'
+
+        try:
+            with self.assertRaisesRegex(
+                knowledge_base.KnowledgeBaseError, 'PC Building Guide'
+            ):
+                knowledge_base.reload_knowledge_base(loaders={'web': slow})
+        finally:
+            release.set()
+
+        status = knowledge_base.get_knowledge_base_status()
+        self.assertEqual(status['status'], KnowledgeBaseState.Status.ERROR)
+        self.assertIn('limit', status['error'])
+        self.assertEqual(DocumentChunk.objects.get().content, 'Known good content')
+
+    def test_sources_load_in_parallel_and_keep_source_order(self):
+        KnowledgeSource.objects.create(
+            title='A First Guide',
+            source_type='web',
+            location='https://example.com/a',
+        )
+        barrier = threading.Barrier(2, timeout=5)
+
+        def loader(source):
+            barrier.wait()  # Deadlocks unless both loaders run at once.
+            return f'Text from {source["title"]}'
+
+        knowledge_base.reload_knowledge_base(loaders={'web': loader})
+
+        self.assertEqual(
+            [chunk.content for chunk in DocumentChunk.objects.order_by('source__title')],
+            ['Text from A First Guide', 'Text from PC Building Guide'],
+        )
+
 
 class KnowledgeBaseAdminTests(TestCase):
     def setUp(self):
@@ -208,3 +292,13 @@ class KnowledgeBaseAdminTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['chunk_count'], 2)
         reload_mock.assert_called_once_with()
+
+    @patch('chat.views.knowledge_base.reload_knowledge_base')
+    def test_reload_api_returns_conflict_while_reload_running(self, reload_mock):
+        reload_mock.side_effect = knowledge_base.ReloadInProgressError('busy')
+        self.client.force_login(self.staff)
+
+        response = self.client.post(reverse('chat:knowledge_base_reload_api'))
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()['error'], 'busy')
