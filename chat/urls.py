@@ -37,4 +37,9 @@ urlpatterns = [
         views.knowledge_base_reload_api,
         name='knowledge_base_reload_api',
     ),
+    path(
+        'knowledge-sources/<int:source_id>/file/',
+        views.knowledge_source_file,
+        name='knowledge_source_file',
+    ),
 ]

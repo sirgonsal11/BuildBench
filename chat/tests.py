@@ -330,7 +330,16 @@ class KnowledgeBaseServiceTests(TestCase):
                 self.assertEqual(len(matches), 1)
                 self.assertEqual(matches[0]["source_id"], source.pk)
                 self.assertEqual(matches[0]["source_reference"], article_url)
-                self.assertEqual(matches[0]["source_url"], f"{source.uploaded_file.url}#page=2")
+                file_url = reverse("chat:knowledge_source_file", args=[source.pk])
+                self.assertEqual(matches[0]["source_url"], f"{file_url}#page=2")
+
+                # The citation opens the uploaded PDF without relying on DEBUG
+                # media serving or an expiring storage URL.
+                response = self.client.get(file_url)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response["Content-Type"], "application/pdf")
+                self.assertEqual(b"".join(response.streaming_content), fixture.read_bytes())
+
 
     def _mark_loading(self, started_ago):
         KnowledgeBaseState.objects.update_or_create(
@@ -411,6 +420,42 @@ class KnowledgeBaseServiceTests(TestCase):
         self.assertEqual(
             [chunk.content for chunk in DocumentChunk.objects.order_by('source__title')],
             ['Text from A First Guide', 'Text from PC Building Guide'],
+        )
+
+
+class KnowledgeSourceFileViewTests(TestCase):
+    def test_unknown_source_or_source_without_file_returns_404(self):
+        source = KnowledgeSource.objects.create(
+            title="Web guide",
+            source_type="web",
+            location="https://example.com/guide",
+        )
+        for source_id in (source.pk, source.pk + 1000):
+            with self.subTest(source_id=source_id):
+                response = self.client.get(
+                    reverse("chat:knowledge_source_file", args=[source_id])
+                )
+                self.assertEqual(response.status_code, 404)
+
+    def test_bucket_storage_redirects_to_fresh_signed_url(self):
+        source = KnowledgeSource.objects.create(
+            title="Manual",
+            source_type="pdf",
+            location="https://example.com/articles/manual",
+            uploaded_file="knowledge_sources/manual.pdf",
+        )
+        bucket = type("BucketStorage", (), {})()
+        bucket.url = lambda name: f"https://bucket.example.com/{name}?signature=abc"
+
+        with patch("chat.views.default_storage", bucket):
+            response = self.client.get(
+                reverse("chat:knowledge_source_file", args=[source.pk])
+            )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            response["Location"],
+            "https://bucket.example.com/knowledge_sources/manual.pdf?signature=abc",
         )
 
 
@@ -509,6 +554,44 @@ class KnowledgeBaseAdminTests(TestCase):
         self.assertEqual(form["title"].value(), title)
         self.assertEqual(form["location"].value(), url)
         self.assertFalse(KnowledgeSource.objects.filter(location=url).exists())
+
+    def _post_pdf_source(self):
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=["is_superuser"])
+        self.client.force_login(self.staff)
+        return self.client.post(
+            reverse("admin:chat_knowledgesource_add"),
+            {
+                "title": "Uploaded manual",
+                "source_type": "pdf",
+                "location": "https://example.com/articles/manual",
+                "configuration": "{}",
+                "enabled": "on",
+                "uploaded_file": SimpleUploadedFile(
+                    "manual.pdf", b"%PDF-1.4", content_type="application/pdf"
+                ),
+                "_save": "Save",
+            },
+        )
+
+    @override_settings(UPLOADS_NEED_BUCKET=True)
+    def test_pdf_upload_rejected_when_deployment_has_no_bucket(self):
+        with TemporaryDirectory() as media_root, self.settings(MEDIA_ROOT=media_root):
+            response = self._post_pdf_source()
+
+            self.assertEqual(response.status_code, 200)
+            self.assertContains(response, "AWS_STORAGE_BUCKET_NAME")
+            self.assertFalse(KnowledgeSource.objects.exists())
+            self.assertEqual(list(Path(media_root).rglob("*.pdf")), [])
+
+    @override_settings(UPLOADS_NEED_BUCKET=False)
+    def test_pdf_upload_saved_when_storage_is_persistent(self):
+        with TemporaryDirectory() as media_root, self.settings(MEDIA_ROOT=media_root):
+            response = self._post_pdf_source()
+
+            self.assertEqual(response.status_code, 302)
+            source = KnowledgeSource.objects.get()
+            self.assertTrue(source.uploaded_file.name.startswith("knowledge_sources/"))
 
     @patch('chat.views.knowledge_base.reload_knowledge_base')
     def test_reload_api_returns_conflict_while_reload_running(self, reload_mock):

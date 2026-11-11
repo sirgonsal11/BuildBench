@@ -156,6 +156,26 @@ STORAGES = {
     },
 }
 
+# Uploaded files (knowledge-source PDFs). Serverless filesystems (Vercel) are
+# read-only and not shared between instances, so deployed environments store
+# uploads in an S3-compatible bucket (AWS S3, Cloudflare R2, Supabase Storage).
+# Credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY. Without a
+# bucket, local development keeps files in MEDIA_ROOT.
+AWS_STORAGE_BUCKET_NAME = os.environ.get('AWS_STORAGE_BUCKET_NAME', '')
+if AWS_STORAGE_BUCKET_NAME:
+    AWS_S3_ENDPOINT_URL = os.environ.get('AWS_S3_ENDPOINT_URL') or None
+    AWS_S3_REGION_NAME = os.environ.get('AWS_S3_REGION_NAME') or None
+    AWS_LOCATION = 'media'
+    AWS_S3_FILE_OVERWRITE = False
+    # Keep the bucket private; files are reached through short-lived signed
+    # URLs that the knowledge-source file view generates on each request.
+    AWS_DEFAULT_ACL = None
+    AWS_QUERYSTRING_AUTH = True
+    STORAGES['default'] = {'BACKEND': 'storages.backends.s3.S3Storage'}
+
+# True when uploads would land on a filesystem that won't keep them.
+UPLOADS_NEED_BUCKET = 'VERCEL' in os.environ and not AWS_STORAGE_BUCKET_NAME
+
 
 # Email
 # https://docs.djangoproject.com/en/6.1/topics/email/#topic-email-configuration

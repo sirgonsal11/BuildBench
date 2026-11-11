@@ -14,6 +14,7 @@ from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
@@ -150,7 +151,9 @@ def load_pdf_source(source):
 
     citation_url = source["location"]
     if not urlparse(citation_url).path.lower().endswith(".pdf"):
-        citation_url = default_storage.url(file_name)
+        # Cite a stable app URL rather than default_storage.url(): bucket URLs
+        # are signed and expire, and local /media/ is only served in DEBUG.
+        citation_url = reverse("chat:knowledge_source_file", args=[source["id"]])
 
     with default_storage.open(file_name, "rb") as file:
         return readers.read_pdf(file, source["title"], citation_url)

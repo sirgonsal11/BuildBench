@@ -1,12 +1,15 @@
 import json
+import os
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
-from django.http import JsonResponse
-from django.shortcuts import redirect, render
+from django.core.files.storage import FileSystemStorage, default_storage
+from django.http import FileResponse, Http404, HttpResponseRedirect, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_base
+from .models import KnowledgeSource
 from .services import generate_reply
 
 MAX_MESSAGE_LENGTH = 2000
@@ -112,3 +115,25 @@ def knowledge_base_reload_api(request):
             ),
         )
     return JsonResponse(result)
+
+
+@require_GET
+def knowledge_source_file(request, source_id):
+    """Open an uploaded knowledge-source file; chat citations link here.
+
+    Public because citations are shown to every chat user. Bucket storage gets
+    a redirect to a fresh signed URL (browsers keep the #page=N fragment across
+    the redirect); local storage streams the file directly.
+    """
+    source = get_object_or_404(KnowledgeSource, pk=source_id)
+    if not source.uploaded_file:
+        raise Http404('This source has no uploaded file.')
+    if isinstance(default_storage, FileSystemStorage):
+        try:
+            return FileResponse(
+                default_storage.open(source.uploaded_file.name, 'rb'),
+                filename=os.path.basename(source.uploaded_file.name),
+            )
+        except FileNotFoundError as exc:
+            raise Http404('The uploaded file is missing.') from exc
+    return HttpResponseRedirect(default_storage.url(source.uploaded_file.name))

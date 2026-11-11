@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib import admin
 from django.utils.html import format_html
 
@@ -10,6 +11,16 @@ class KnowledgeSourceAdminForm(forms.ModelForm):
     class Meta:
         model = KnowledgeSource
         fields = "__all__"
+
+    def clean_uploaded_file(self):
+        uploaded = self.cleaned_data.get("uploaded_file")
+        if uploaded and "uploaded_file" in self.changed_data and settings.UPLOADS_NEED_BUCKET:
+            # Writing to the serverless filesystem would fail or be lost.
+            raise forms.ValidationError(
+                "File uploads aren't configured on this deployment. Set "
+                "AWS_STORAGE_BUCKET_NAME and its credentials (see the README)."
+            )
+        return uploaded
 
     def clean(self):
         data = super().clean()
