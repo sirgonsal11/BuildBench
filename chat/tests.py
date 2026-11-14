@@ -158,6 +158,7 @@ class KnowledgeBaseServiceTests(TestCase):
     @patch("chat.knowledge_base.urlopen")
     def test_web_reload_indexes_article_and_skips_navigation(self, urlopen_mock):
         response = urlopen_mock.return_value.__enter__.return_value
+        response.geturl.return_value = self.source.location
         response.read.return_value = b"""
             <article>
                 <nav><p>Shop all products</p></nav>
@@ -177,6 +178,7 @@ class KnowledgeBaseServiceTests(TestCase):
     @patch("chat.knowledge_base.urlopen")
     def test_web_reload_indexes_guide_without_article_or_main(self, urlopen_mock):
         response = urlopen_mock.return_value.__enter__.return_value
+        response.geturl.return_value = self.source.location
         response.read.return_value = b"""
             <html>
                 <head><title>Memory installation guide</title></head>
@@ -200,6 +202,7 @@ class KnowledgeBaseServiceTests(TestCase):
         self, urlopen_mock
     ):
         response = urlopen_mock.return_value.__enter__.return_value
+        response.geturl.return_value = self.source.location
         response.read.return_value = b"""
             <article>
                 <h1>Motherboard guide</h1>
@@ -559,6 +562,7 @@ class KnowledgeBaseAdminTests(TestCase):
         self.staff.is_superuser = True
         self.staff.save(update_fields=["is_superuser"])
         self.client.force_login(self.staff)
+        fixture = Path(__file__).resolve().parents[1] / "ingestion" / "fixtures" / "memory-guide.pdf"
         return self.client.post(
             reverse("admin:chat_knowledgesource_add"),
             {
@@ -568,7 +572,9 @@ class KnowledgeBaseAdminTests(TestCase):
                 "configuration": "{}",
                 "enabled": "on",
                 "uploaded_file": SimpleUploadedFile(
-                    "manual.pdf", b"%PDF-1.4", content_type="application/pdf"
+                    "manual.pdf",
+                    fixture.read_bytes(),
+                    content_type="application/pdf",
                 ),
                 "_save": "Save",
             },
@@ -602,3 +608,109 @@ class KnowledgeBaseAdminTests(TestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()['error'], 'busy')
+
+    @patch("chat.admin.knowledge_base.fetch_source_text")
+    def test_renaming_web_source_saves_without_fetching(self, fetch_mock):
+        url = "https://example.com/pc-parts"
+        source = KnowledgeSource.objects.create(
+            title="Original guide",
+            source_type="web",
+            location=url,
+            enabled=True,
+        )
+        fetch_mock.side_effect = OSError("Website is offline")
+
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=["is_superuser"])
+        self.client.force_login(self.staff)
+
+        response = self.client.post(
+            reverse("admin:chat_knowledgesource_change", args=[source.pk]),
+            {
+                "title": "Renamed guide",
+                "source_type": "web",
+                "location": url,
+                "configuration": "{}",
+                "enabled": "on",
+                "_save": "Save",
+            },
+        )
+
+        fetch_mock.assert_not_called()
+        self.assertEqual(response.status_code, 302)
+        source.refresh_from_db()
+        self.assertEqual(source.title, "Renamed guide")
+
+    @override_settings(UPLOADS_NEED_BUCKET=False)
+    def test_admin_rejects_text_file_renamed_as_pdf(self):
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=["is_superuser"])
+        self.client.force_login(self.staff)
+
+        url = "https://example.com/invalid-manual"
+        with TemporaryDirectory() as media_root:
+            with self.settings(MEDIA_ROOT=media_root):
+                response = self.client.post(
+                    reverse("admin:chat_knowledgesource_add"),
+                    {
+                        "title": "Invalid manual",
+                        "source_type": "pdf",
+                        "location": url,
+                        "configuration": "{}",
+                        "enabled": "on",
+                        "uploaded_file": SimpleUploadedFile(
+                            "manual.pdf",
+                            b"This is plain text.",
+                            content_type="application/pdf",
+                        ),
+                        "_save": "Save",
+                    },
+                )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("uploaded_file", response.context["adminform"].form.errors)
+        self.assertFalse(KnowledgeSource.objects.filter(location=url).exists())
+
+    @override_settings(UPLOADS_NEED_BUCKET=False, MAX_PDF_UPLOAD_BYTES=1024)
+    def test_admin_rejects_pdf_over_size_limit(self):
+        with TemporaryDirectory() as media_root, self.settings(MEDIA_ROOT=media_root):
+            response = self._post_pdf_source()
+
+        self.assertEqual(response.status_code, 200)
+        form = response.context["adminform"].form
+        self.assertIn("no larger than", form.errors["uploaded_file"][0])
+        self.assertFalse(KnowledgeSource.objects.exists())
+
+    @patch("chat.knowledge_base.urlopen")
+    def test_web_source_redirected_to_captcha_offers_pdf_upload(self, urlopen_mock):
+        url = "https://cpu.userbenchmark.com/"
+        response = urlopen_mock.return_value.__enter__.return_value
+        response.geturl.return_value = f"{url}page/captcha?dest={url}"
+        response.status = 200
+        response.headers.get_content_charset.return_value = "utf-8"
+        response.read.return_value = (
+            b"<html><body><h1>Please click the green human to continue</h1>"
+            b"<p>We need to ensure that you are not a robot.</p></body></html>"
+        )
+
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=["is_superuser"])
+        self.client.force_login(self.staff)
+
+        result = self.client.post(
+            reverse("admin:chat_knowledgesource_add"),
+            {
+                "title": "CPU UserBenchmarks",
+                "source_type": "web",
+                "location": url,
+                "configuration": "{}",
+                "enabled": "on",
+                "_save": "Save",
+            },
+        )
+
+        self.assertEqual(result.status_code, 200)
+        errors = " ".join(result.context["adminform"].form.errors["location"]).lower()
+        self.assertIn("human verification", errors)
+        self.assertIn("upload a pdf", errors)
+        self.assertFalse(KnowledgeSource.objects.filter(location=url).exists())

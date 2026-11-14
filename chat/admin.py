@@ -4,6 +4,8 @@ from django.utils.html import format_html
 
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 from urllib.error import HTTPError
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 from django import forms
 from . import knowledge_base
 
@@ -14,12 +16,39 @@ class KnowledgeSourceAdminForm(forms.ModelForm):
 
     def clean_uploaded_file(self):
         uploaded = self.cleaned_data.get("uploaded_file")
-        if uploaded and "uploaded_file" in self.changed_data and settings.UPLOADS_NEED_BUCKET:
-            # Writing to the serverless filesystem would fail or be lost.
+        if not uploaded or "uploaded_file" not in self.changed_data:
+            return uploaded
+
+        if settings.UPLOADS_NEED_BUCKET:
             raise forms.ValidationError(
                 "File uploads aren't configured on this deployment. Set "
                 "AWS_STORAGE_BUCKET_NAME and its credentials (see the README)."
             )
+
+        if self.cleaned_data.get("source_type") != "pdf":
+            return uploaded
+
+        limit = settings.MAX_PDF_UPLOAD_BYTES
+        if uploaded.size > limit:
+            raise forms.ValidationError(
+                f"Choose a PDF no larger than {limit / (1024 * 1024):g} MiB."
+            )
+
+        if not uploaded.name.lower().endswith(".pdf"):
+            raise forms.ValidationError("Choose a file with a .pdf extension.")
+
+        try:
+            uploaded.seek(0)
+            reader = PdfReader(uploaded)
+            if reader.is_encrypted:
+                raise forms.ValidationError("Upload a PDF without password protection.")
+            if len(reader.pages) == 0:
+                raise forms.ValidationError("Choose a PDF with at least one page.")
+        except (PdfReadError, ValueError, OSError) as error:
+            raise forms.ValidationError("Choose a readable PDF file.") from error
+        finally:
+            uploaded.seek(0)
+
         return uploaded
 
     def clean(self):
@@ -29,11 +58,16 @@ class KnowledgeSourceAdminForm(forms.ModelForm):
 
         source_type = data.get("source_type")
         if source_type == "pdf" and not data.get("uploaded_file"):
-            self.add_error("uploaded_file", "Choose a PDF file to upload.")
+            if "uploaded_file" not in self.errors:
+                self.add_error("uploaded_file", "Choose a PDF file to upload.")
             return data
 
         url = data.get("location")
-        if source_type == "web" and url:
+        needs_url_check = self.instance._state.adding or any(
+            field in self.changed_data
+            for field in ("location", "source_type", "enabled")
+        )
+        if source_type == "web" and url and needs_url_check:
             try:
                 knowledge_base.fetch_source_text(url)
             except HTTPError as error:
@@ -49,6 +83,8 @@ class KnowledgeSourceAdminForm(forms.ModelForm):
                 else:
                     message = f"The website returned HTTP {error.code}."
                 self.add_error("location", message)
+            except knowledge_base.HumanVerificationRequired as error:
+                self.add_error("location", str(error))
             except (OSError, ValueError, knowledge_base.KnowledgeBaseError):
                 self.add_error("location", "Could not read an article from this URL.")
 

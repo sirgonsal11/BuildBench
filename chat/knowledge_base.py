@@ -41,6 +41,9 @@ STALE_RELOAD_MESSAGE = (
 class KnowledgeBaseError(Exception):
     """A recoverable failure while rebuilding the knowledge base."""
 
+class HumanVerificationRequired(KnowledgeBaseError):
+    """The website redirected the loader to a human-verification page."""
+
 
 class ReloadInProgressError(KnowledgeBaseError):
     """Another reload is currently running."""
@@ -130,6 +133,16 @@ def fetch_source_text(url):
 
     request = Request(url, headers={'User-Agent': 'Buildbench-KnowledgeLoader/1.0'})
     with urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
+        final_url = urlparse(response.geturl())
+        host = final_url.hostname or ""
+        if (
+            (host == "userbenchmark.com" or host.endswith(".userbenchmark.com"))
+            and final_url.path.rstrip("/") == "/page/captcha"
+        ):
+            raise HumanVerificationRequired(
+                "This website requires human verification before Buildbench "
+                "can read it. Use a different source or upload a PDF instead."
+            )
         raw = response.read(MAX_DOCUMENT_BYTES + 1)
         if len(raw) > MAX_DOCUMENT_BYTES:
             raise KnowledgeBaseError('The source is larger than the 2 MB limit.')

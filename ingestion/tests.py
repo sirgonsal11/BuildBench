@@ -123,7 +123,7 @@ class ReaderTests(TestCase):
             {
                 "title": "SSD guide",
                 "source_url": url,
-                "text": "Installation\nLocate the M.2 slot.",
+                "text": "SSD guide\nInstallation\nLocate the M.2 slot.",
             },
         )
 
@@ -165,3 +165,133 @@ class ReaderTests(TestCase):
 
         with self.assertRaisesRegex(ValueError, "no extractable text"):
             read_pdf(file, "Blank manual", "https://example.com/manual.pdf")
+
+    def test_article_main_heading_is_included_in_searchable_text(self):
+        html = """
+        <article>
+            <h1>Installing an SSD</h1>
+            <p>Locate the M.2 slot.</p>
+        </article>
+        """
+
+        doc = parse_article(html, "https://example.com/ssd")
+
+        self.assertEqual(doc["title"], "Installing an SSD")
+        self.assertEqual(
+            doc["text"].splitlines(),
+            ["Installing an SSD", "Locate the M.2 slot."],
+        )
+
+    def test_article_without_title_keeps_readable_text(self):
+        html = "<article><p>Check the manual for supported RAM slots.</p></article>"
+        url = "https://example.com/memory"
+
+        doc = parse_article(html, url)
+
+        self.assertEqual(doc["title"], url)
+        self.assertEqual(doc["text"], "Check the manual for supported RAM slots.")
+        self.assertEqual(doc["source_url"], url)
+
+    def test_article_preserves_div_text_and_nested_paragraph_in_order(self):
+        html = """
+        <article>
+            <div>
+                Open the motherboard manual.
+                <p>Find the diagram labeled <strong>DIMM slots</strong>.</p>
+                Check which slot to populate first.
+            </div>
+        </article>
+        """
+
+        doc = parse_article(html, "https://example.com/memory")
+
+        self.assertEqual(
+            doc["text"].splitlines(),
+            [
+                "Open the motherboard manual.",
+                "Find the diagram labeled DIMM slots.",
+                "Check which slot to populate first.",
+            ],
+        )
+
+    def test_parser_chooses_main_guide_over_earlier_related_article(self):
+        html = """
+        <body>
+            <article>
+                <h1>Related guide</h1>
+                <p>Compare case fans.</p>
+            </article>
+            <main>
+                <article>
+                    <h1>Installing memory</h1>
+                    <p>Check the manual for the recommended RAM slots.</p>
+                </article>
+            </main>
+        </body>
+        """
+
+        doc = parse_article(html, "https://example.com/memory")
+
+        self.assertEqual(doc["title"], "Installing memory")
+        self.assertEqual(
+            doc["text"].splitlines(),
+            ["Installing memory", "Check the manual for the recommended RAM slots."],
+        )
+
+    def test_table_rows_keep_values_with_their_column_headings(self):
+        html = """
+        <article>
+            <h1>Case specifications</h1>
+            <table>
+                <thead>
+                    <tr><th>Model</th><th>GPU clearance</th><th>Drive bays</th></tr>
+                </thead>
+                <tbody>
+                    <tr><th scope="row">Case A</th><td>340 mm</td><td>2</td></tr>
+                    <tr><th scope="row">Case B</th><td>280 mm</td><td>4</td></tr>
+                </tbody>
+            </table>
+        </article>
+        """
+
+        doc = parse_article(html, "https://example.com/case-specs")
+
+        self.assertEqual(
+            doc["text"].splitlines(),
+            [
+                "Case specifications",
+                "Model: Case A | GPU clearance: 340 mm | Drive bays: 2",
+                "Model: Case B | GPU clearance: 280 mm | Drive bays: 4",
+            ],
+        )
+
+    def test_value_chart_keeps_gpu_and_labeled_values_on_one_line(self):
+        html = """
+        <main>
+          <div class="chart">
+            <div class="chart_header">
+              <div class="chart_subtitle">Available GPUs</div>
+            </div>
+            <div class="chart_subheader">
+              <div>Videocard</div><div>G3D Mark / Price</div>
+              <div>G3D Mark</div><div>Price (USD)</div>
+            </div>
+            <div class="chart_body">
+              <ul class="chartlist"><li><a>
+                <span class="prdname">Quadro P4000</span>
+                <div><span class="index">(30%)</span></div>
+                <span class="count">43.8</span>
+                <span class="mark-neww">11355</span>
+                <span class="price-neww">259.00</span>
+              </a></li></ul>
+            </div>
+          </div>
+        </main>
+        """
+        doc = parse_article(html, "https://example.com/gpu-value")
+
+        self.assertIn(
+            "Available GPUs | Videocard: Quadro P4000 | G3D Mark / Price: 43.8"
+            " | G3D Mark: 11355 | Price (USD): 259.00 | Chart bar: (30%)",
+            doc["text"].splitlines(),
+        )

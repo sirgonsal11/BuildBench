@@ -1,6 +1,6 @@
 from pathlib import Path
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Comment, NavigableString
 
 from typing import BinaryIO
 from urllib.parse import urldefrag
@@ -32,30 +32,165 @@ def read_article(url: str) -> dict[str, str]:
     response.raise_for_status()
     return parse_article(response.content, response.url)
 
+def _table_lines(table) -> list[str]:
+    """Extract table rows, labeling values when columns have a simple header."""
+    rows = []
+    for row in table.find_all("tr"):
+        if row.find_parent("table") is table:
+            cells = row.find_all(["th", "td"], recursive=False)
+            if cells:
+                rows.append(cells)
+
+    if not rows:
+        return []
+
+    first_row = rows[0]
+    has_column_headers = all(
+        cell.name == "th" and cell.get("scope") not in ("row", "rowgroup")
+        for cell in first_row
+    )
+    has_merged_cells = any(
+        cell.get("rowspan", "1") != "1" or cell.get("colspan", "1") != "1"
+        for row in rows
+        for cell in row
+    )
+
+    headers = []
+    if has_column_headers and not has_merged_cells:
+        headers = [cell.get_text(" ", strip=True) for cell in first_row]
+        rows = rows[1:]
+
+    lines = []
+    caption = table.find("caption", recursive=False)
+    if caption:
+        caption_text = caption.get_text(" ", strip=True)
+        if caption_text:
+            lines.append(caption_text)
+
+    for row in rows:
+        fields = []
+        for index, cell in enumerate(row):
+            value = cell.get_text(" ", strip=True)
+            if not value:
+                continue
+            if len(row) == len(headers) and headers[index]:
+                fields.append(f"{headers[index]}: {value}")
+            else:
+                fields.append(value)
+
+        if fields:
+            lines.append(" | ".join(fields))
+
+    return lines
+
+def _label_chart_rows(article):
+    """Keep each PassMark value-chart entry together with its column labels."""
+    for chart in article.select("div.chart"):
+        headers = [
+            cell.get_text(" ", strip=True)
+            for cell in chart.select(":scope > .chart_subheader > div")
+        ]
+        if len(headers) != 4 or not all(headers):
+            continue
+
+        subtitle = chart.select_one(":scope > .chart_header > .chart_subtitle")
+        chart_name = subtitle.get_text(" ", strip=True) if subtitle else ""
+
+        for row in chart.select(":scope > .chart_body > ul.chartlist > li"):
+            fields = []
+            for label, selector in zip(
+                headers, (".prdname", ".count", ".mark-neww", ".price-neww")
+            ):
+                cell = row.select_one(selector)
+                if cell is None:
+                    break
+                fields.append(f"{label}: {cell.get_text(' ', strip=True)}")
+
+            if len(fields) != len(headers):
+                continue
+
+            bar = row.select_one(".index")
+            if bar:
+                fields.append(f"Chart bar: {bar.get_text(' ', strip=True)}")
+
+            if chart_name:
+                fields.insert(0, chart_name)
+
+            row.clear()
+            row.append(" | ".join(fields))
 
 def parse_article(html: bytes | str, source_url: str) -> dict[str, str]:
     """Extract a title and readable text from article HTML."""
     soup = BeautifulSoup(html, "html.parser")
 
-    article = soup.find("article") or soup.find("main") or soup.body
-    if article is None:
-        raise ValueError("Could not find an article, main, or body section.")
-
-    for element in article.select("nav, aside, footer, script, style"):
+    for element in soup.select("nav, aside, footer, script, style"):
         element.decompose()
+
+    main = soup.find("main")
+    scope = main or soup.body or soup
+    candidates = scope.find_all("article")
+
+    if candidates:
+        article = max(
+            candidates,
+            key=lambda candidate: (
+                candidate.find("h1") is not None,
+                len(candidate.get_text(" ", strip=True)),
+            ),
+        )
+    else:
+        article = main or soup.body
+        if article is None:
+            raise ValueError("Could not find an article, main, or body section.")
 
     heading = article.find("h1") or soup.find("h1") or soup.title
     title = heading.get_text(" ", strip=True) if heading else ""
     if not title:
-        raise ValueError("The page has no article title.")
+        title = source_url
 
+    block_tags = {
+        "article", "main", "section", "div", "p", "li", "ul", "ol",
+        "h1", "h2", "h3", "h4", "h5", "h6", "blockquote",
+    }
     lines = []
-    for block in article.find_all(["h2", "h3", "h4", "p", "li"]):
-        if block.find_parent(["p", "li"]) is not None:
-            continue
-        line = block.get_text(" ", strip=True)
+    parts = []
+
+    def finish_line():
+        line = " ".join("".join(parts).split())
         if line:
             lines.append(line)
+        parts.clear()
+
+    def visit(node):
+        if isinstance(node, Comment):
+            return
+
+        if isinstance(node, NavigableString):
+            parts.append(str(node))
+            return
+
+        if node.name == "br":
+            finish_line()
+            return
+
+        if node.name == "table":
+            finish_line()
+            lines.extend(_table_lines(node))
+            return
+
+        is_block = node.name in block_tags
+        if is_block:
+            finish_line()
+
+        for child in node.children:
+            visit(child)
+
+        if is_block:
+            finish_line()
+
+    _label_chart_rows(article)
+    visit(article)
+    finish_line()
 
     if not lines:
         raise ValueError("The article contains no readable text.")
