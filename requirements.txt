@@ -1,5 +1,9 @@
 Django>=6.0,<7
 gunicorn>=23
 whitenoise>=6.8
+requests>=2.32,<3
+beautifulsoup4>=4.12,<5
+pypdf>=7.0,<8
 dj-database-url>=2.3
 psycopg[binary]>=3.2
+django-storages[s3]>=1.14

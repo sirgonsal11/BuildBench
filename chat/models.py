@@ -7,6 +7,7 @@ class KnowledgeSource(models.Model):
     title = models.CharField(max_length=200)
     source_type = models.CharField(max_length=50, default='web')
     location = models.CharField(max_length=1000)
+    uploaded_file = models.FileField(upload_to="knowledge_sources/", blank=True)
     configuration = models.JSONField(default=dict, blank=True)
     enabled = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -35,6 +36,7 @@ class DocumentChunk(models.Model):
     )
     position = models.PositiveIntegerField()
     content = models.TextField()
+    citation_url = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
