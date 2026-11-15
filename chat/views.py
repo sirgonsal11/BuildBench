@@ -1,12 +1,20 @@
 import json
+import os
 
-from django.http import JsonResponse
-from django.shortcuts import render
+from django.contrib import messages
+from django.contrib.admin.views.decorators import staff_member_required
+from django.core.files.storage import FileSystemStorage, default_storage
+from django.http import FileResponse, Http404, HttpResponseRedirect, JsonResponse
+from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from .services import generate_reply
+from . import knowledge_base
+from .models import KnowledgeSource
+from .services import GeminiError, generate_reply
 
 MAX_MESSAGE_LENGTH = 2000
+MAX_HISTORY_CHARS = 200_000
+RETRIEVAL_LIMIT = 5  # dataset chunks passed to the model per question
 
 SUGGESTIONS = [
     'What GPU fits a $1,200 build for 1440p gaming?',
@@ -16,9 +24,44 @@ SUGGESTIONS = [
 ]
 
 
+def _clean_history(raw):
+    """Validate client-supplied turns; return a clean list, or None if malformed.
+
+    The oldest turns are dropped if the history exceeds MAX_HISTORY_CHARS, and
+    leading assistant turns are dropped so the conversation sent to Gemini
+    always starts with a user turn.
+    """
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return None
+    turns = []
+    for turn in raw:
+        if (
+            not isinstance(turn, dict)
+            or turn.get('role') not in ('user', 'assistant')
+            or not isinstance(turn.get('content'), str)
+        ):
+            return None
+        turns.append({'role': turn['role'], 'content': turn['content']})
+    total = sum(len(t['content']) for t in turns)
+    while turns and (total > MAX_HISTORY_CHARS or turns[0]['role'] == 'assistant'):
+        total -= len(turns.pop(0)['content'])
+    return turns
+
+
 @require_GET
 def index(request):
-    return render(request, 'chat/index.html', {'suggestions': SUGGESTIONS})
+    return render(
+        request,
+        'chat/index.html',
+        {'suggestions': SUGGESTIONS, 'topics': knowledge_base.list_topics()},
+    )
+
+
+@require_GET
+def topics(request):
+    return render(request, 'chat/topics.html', {'topics': knowledge_base.list_topics()})
 
 
 @require_POST
@@ -27,6 +70,8 @@ def send_message(request):
         payload = json.loads(request.body)
     except json.JSONDecodeError:
         return JsonResponse({'error': 'Invalid JSON.'}, status=400)
+    if not isinstance(payload, dict):
+        return JsonResponse({'error': 'JSON body must be an object.'}, status=400)
 
     message = str(payload.get('message', '')).strip()
     if not message:
@@ -37,4 +82,117 @@ def send_message(request):
             status=400,
         )
 
-    return JsonResponse(generate_reply(message, payload.get('history')))
+    history = _clean_history(payload.get('history'))
+    if history is None:
+        return JsonResponse({'error': 'history must be a list of {role, content} turns.'}, status=400)
+
+    # Search with the last earlier question too, so a follow-up like "what about
+    # the 4080?" still finds relevant chunks.
+    previous = next((t['content'] for t in reversed(history) if t['role'] == 'user'), '')
+    chunks = knowledge_base.retrieve(f'{previous} {message}'.strip(), limit=RETRIEVAL_LIMIT)
+
+    try:
+        result = generate_reply(message, history, chunks)
+    except GeminiError as exc:
+        return JsonResponse({'error': str(exc)}, status=exc.status)
+    return JsonResponse(result)
+
+
+@staff_member_required
+@require_GET
+def knowledge_base_dashboard(request):
+    return render(
+        request,
+        'chat/knowledge_base.html',
+        {
+            'kb_status': knowledge_base.get_knowledge_base_status(),
+            'sources': knowledge_base.list_sources(),
+        },
+    )
+
+
+@staff_member_required
+@require_POST
+def knowledge_base_clear(request):
+    knowledge_base.clear_knowledge_base()
+    messages.success(request, 'The indexed knowledge base was cleared.')
+    return redirect('chat:knowledge_base_dashboard')
+
+
+@staff_member_required
+@require_POST
+def knowledge_base_reload(request):
+    try:
+        result = knowledge_base.reload_knowledge_base()
+    except knowledge_base.KnowledgeBaseError as exc:
+        messages.error(request, f'Knowledge-base reload failed: {exc}')
+    else:
+        skipped = result.get('skipped', [])
+        loaded = result['source_count'] - len(skipped)
+        messages.success(
+            request,
+            f'Reloaded {result["chunk_count"]} chunks from {loaded} of '
+            f'{result["source_count"]} enabled sources.',
+        )
+        if skipped:
+            messages.warning(
+                request,
+                f'Partial reload: skipped {len(skipped)} source(s) that could not be loaded: '
+                + '; '.join(item['title'] for item in skipped[:10])
+                + ('...' if len(skipped) > 10 else ''),
+            )
+    return redirect('chat:knowledge_base_dashboard')
+
+
+@staff_member_required
+@require_GET
+def knowledge_base_status_api(request):
+    return JsonResponse(knowledge_base.get_knowledge_base_status())
+
+
+@staff_member_required
+@require_POST
+def knowledge_base_clear_api(request):
+    return JsonResponse(knowledge_base.clear_knowledge_base())
+
+
+@staff_member_required
+@require_POST
+def knowledge_base_reload_api(request):
+    try:
+        result = knowledge_base.reload_knowledge_base()
+    except knowledge_base.KnowledgeBaseError as exc:
+        return JsonResponse(
+            {
+                'error': str(exc),
+                'knowledge_base': knowledge_base.get_knowledge_base_status(),
+            },
+            status=(
+                409
+                if isinstance(exc, knowledge_base.ReloadInProgressError)
+                else 500
+            ),
+        )
+    return JsonResponse(result)
+
+
+@require_GET
+def knowledge_source_file(request, source_id):
+    """Open an uploaded knowledge-source file; chat citations link here.
+
+    Public because citations are shown to every chat user. Bucket storage gets
+    a redirect to a fresh signed URL (browsers keep the #page=N fragment across
+    the redirect); local storage streams the file directly.
+    """
+    source = get_object_or_404(KnowledgeSource, pk=source_id)
+    if not source.uploaded_file:
+        raise Http404('This source has no uploaded file.')
+    if isinstance(default_storage, FileSystemStorage):
+        try:
+            return FileResponse(
+                default_storage.open(source.uploaded_file.name, 'rb'),
+                filename=os.path.basename(source.uploaded_file.name),
+            )
+        except FileNotFoundError as exc:
+            raise Http404('The uploaded file is missing.') from exc
+    return HttpResponseRedirect(default_storage.url(source.uploaded_file.name))

@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+
+{% block title %}What can I ask? · Buildbench{% endblock %}
+
+{% block body %}
+<main class="admin-shell">
+  <header class="admin-header">
+    <div>
+      <p class="eyebrow">Knowledge base</p>
+      <h1>What can I ask?</h1>
+      <p class="admin-intro">Buildbench answers only from the sources below. Questions outside these topics will get a "not covered" reply.</p>
+    </div>
+    <nav class="admin-nav" aria-label="Navigation">
+      <a href="{% url 'chat:index' %}">Back to chat</a>
+    </nav>
+  </header>
+
+  <section class="admin-card" aria-labelledby="topics-heading">
+    <h2 id="topics-heading" class="visually-hidden">Sources</h2>
+    {% if topics %}
+    <ul class="source-list">
+      {% for topic in topics %}
+      <li>
+        <div>
+          {% if topic.url %}<a href="{{ topic.url }}" target="_blank" rel="noopener">{{ topic.title }}</a>{% else %}{{ topic.title }}{% endif %}
+          {% if topic.description %}<span>{{ topic.description }}</span>{% endif %}
+        </div>
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="empty-copy">No sources have been loaded yet. Check back once an administrator has loaded the dataset.</p>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}

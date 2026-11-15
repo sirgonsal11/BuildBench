@@ -13,8 +13,30 @@ https://docs.djangoproject.com/en/6.1/ref/settings/
 import os
 from pathlib import Path
 
+import dj_database_url
+
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv(path):
+    """Load KEY=value lines from ``path`` into os.environ without overriding real env vars."""
+    try:
+        lines = path.read_text(encoding='utf-8-sig').splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, _, value = line.partition('=')
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+            value = value[1:-1]
+        os.environ.setdefault(key.strip(), value)
+
+
+_load_dotenv(BASE_DIR / '.env')
 
 
 # Quick-start development settings - unsuitable for production
@@ -81,12 +103,37 @@ WSGI_APPLICATION = 'config.wsgi.application'
 # Database
 # https://docs.djangoproject.com/en/6.1/ref/settings/#databases
 
+# Serverless filesystems (Vercel) are read-only and not persistent, so deployed
+# environments must point DATABASE_URL at a hosted Postgres database. Vercel's
+# Postgres integrations (Neon, Supabase) may expose it as POSTGRES_URL instead.
+# Without either, local development falls back to SQLite.
+DATABASE_URL = os.environ.get('DATABASE_URL') or os.environ.get('POSTGRES_URL')
 DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': BASE_DIR / 'db.sqlite3',
-    }
+    'default': (
+        # conn_max_age=0: serverless instances come and go, so don't hold
+        # connections open between requests; use the provider's pooled URL.
+        dj_database_url.parse(DATABASE_URL, conn_max_age=0, conn_health_checks=True)
+        if DATABASE_URL
+        else {
+            'ENGINE': 'django.db.backends.sqlite3',
+            'NAME': BASE_DIR / 'db.sqlite3',
+        }
+    ),
 }
+
+# Gemini API (https://aistudio.google.com/apikey). The key is read from the environment
+# or from a gitignored .env file in the project root; never commit it.
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '').strip()
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.6-flash').strip()
+# Hard cap on tokens Gemini may generate per reply (includes thinking tokens).
+GEMINI_MAX_OUTPUT_TOKENS = int(os.environ.get('GEMINI_MAX_OUTPUT_TOKENS', '8192'))
+
+# Upper bound on one knowledge-base reload, which runs inside a web request.
+# Keep it below the hosting platform's function timeout (Vercel: maxDuration)
+# so a slow source fails cleanly instead of the request being killed mid-reload.
+KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS = int(
+    os.environ.get('KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS', '25')
+)
 
 
 # Password validation
@@ -125,6 +172,9 @@ USE_TZ = True
 
 STATIC_URL = 'static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+MEDIA_URL = '/media/'
+MEDIA_ROOT = BASE_DIR / 'media'
+MAX_PDF_UPLOAD_BYTES = int(os.environ.get("MAX_PDF_UPLOAD_BYTES", 10 * 1024 * 1024))
 STORAGES = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     'staticfiles': {
@@ -133,6 +183,26 @@ STORAGES = {
         else 'django.contrib.staticfiles.storage.StaticFilesStorage',
     },
 }
+
+# Uploaded files (knowledge-source PDFs). Serverless filesystems (Vercel) are
+# read-only and not shared between instances, so deployed environments store
+# uploads in an S3-compatible bucket (AWS S3, Cloudflare R2, Supabase Storage).
+# Credentials come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY. Without a
+# bucket, local development keeps files in MEDIA_ROOT.
+AWS_STORAGE_BUCKET_NAME = os.environ.get('AWS_STORAGE_BUCKET_NAME', '')
+if AWS_STORAGE_BUCKET_NAME:
+    AWS_S3_ENDPOINT_URL = os.environ.get('AWS_S3_ENDPOINT_URL') or None
+    AWS_S3_REGION_NAME = os.environ.get('AWS_S3_REGION_NAME') or None
+    AWS_LOCATION = 'media'
+    AWS_S3_FILE_OVERWRITE = False
+    # Keep the bucket private; files are reached through short-lived signed
+    # URLs that the knowledge-source file view generates on each request.
+    AWS_DEFAULT_ACL = None
+    AWS_QUERYSTRING_AUTH = True
+    STORAGES['default'] = {'BACKEND': 'storages.backends.s3.S3Storage'}
+
+# True when uploads would land on a filesystem that won't keep them.
+UPLOADS_NEED_BUCKET = 'VERCEL' in os.environ and not AWS_STORAGE_BUCKET_NAME
 
 
 # Email

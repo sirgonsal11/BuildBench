@@ -6,5 +6,41 @@ app_name = 'chat'
 
 urlpatterns = [
     path('', views.index, name='index'),
+    path('topics/', views.topics, name='topics'),
     path('api/chat/', views.send_message, name='send_message'),
+    path(
+        'knowledge-base/',
+        views.knowledge_base_dashboard,
+        name='knowledge_base_dashboard',
+    ),
+    path(
+        'knowledge-base/clear/',
+        views.knowledge_base_clear,
+        name='knowledge_base_clear',
+    ),
+    path(
+        'knowledge-base/reload/',
+        views.knowledge_base_reload,
+        name='knowledge_base_reload',
+    ),
+    path(
+        'api/admin/knowledge-base/status/',
+        views.knowledge_base_status_api,
+        name='knowledge_base_status_api',
+    ),
+    path(
+        'api/admin/knowledge-base/clear/',
+        views.knowledge_base_clear_api,
+        name='knowledge_base_clear_api',
+    ),
+    path(
+        'api/admin/knowledge-base/reload/',
+        views.knowledge_base_reload_api,
+        name='knowledge_base_reload_api',
+    ),
+    path(
+        'knowledge-sources/<int:source_id>/file/',
+        views.knowledge_source_file,
+        name='knowledge_source_file',
+    ),
 ]
