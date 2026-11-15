@@ -295,3 +295,37 @@ class ReaderTests(TestCase):
             " | G3D Mark: 11355 | Price (USD): 259.00 | Chart bar: (30%)",
             doc["text"].splitlines(),
         )
+
+    def test_minified_html_keeps_words_separate_across_elements(self):
+        html = (
+            "<article><h1>RTX 4070</h1>"
+            "<div><span>Price</span><span>$549</span></div>"
+            "<p>Find the <span>DIMM slots</span>.</p></article>"
+        )
+
+        doc = parse_article(html, "https://example.com/gpu")
+
+        self.assertEqual(
+            doc["text"].splitlines(),
+            ["RTX 4070", "Price $549", "Find the DIMM slots."],
+        )
+
+    def test_definition_list_keeps_each_spec_label_with_its_value(self):
+        html = (
+            "<article><h1>Ryzen 5 7600</h1>"
+            "<dl><dt>Socket</dt><dd>AM5</dd><dt>TDP</dt><dd>65 W</dd></dl></article>"
+        )
+
+        doc = parse_article(html, "https://example.com/cpu")
+
+        self.assertEqual(
+            doc["text"].splitlines(),
+            ["Ryzen 5 7600", "Socket: AM5", "TDP: 65 W"],
+        )
+
+    def test_inline_formatting_inside_a_word_is_not_split(self):
+        html = "<article><p>Install the M<sub>2</sub> drive in the <b>Wi-Fi</b>6E slot.</p></article>"
+
+        doc = parse_article(html, "https://example.com/ssd")
+
+        self.assertEqual(doc["text"], "Install the M2 drive in the Wi-Fi6E slot.")

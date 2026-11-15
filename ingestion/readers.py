@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 import requests
 from bs4 import BeautifulSoup, Comment, NavigableString
@@ -150,13 +151,26 @@ def parse_article(html: bytes | str, source_url: str) -> dict[str, str]:
 
     block_tags = {
         "article", "main", "section", "div", "p", "li", "ul", "ol",
-        "h1", "h2", "h3", "h4", "h5", "h6", "blockquote",
+        "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "header",
+        "figure", "figcaption", "details", "summary", "dl", "pre", "address",
+    }
+    # Formatting that can sit inside a word ("M<sub>2</sub>", "<b>Wi-Fi</b>6E"),
+    # so the page's own whitespace decides where words break. Every other
+    # element boundary is treated as a word break: production HTML is often
+    # minified, and "<span>Price</span><span>$549</span>" must not become
+    # "Price$549".
+    inline_tags = {
+        "a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "dfn", "em",
+        "font", "i", "kbd", "mark", "q", "s", "samp", "small", "strong", "sub",
+        "sup", "time", "u", "var", "wbr",
     }
     lines = []
     parts = []
 
     def finish_line():
         line = " ".join("".join(parts).split())
+        # Word breaks added before punctuation ("<span>slots</span>.") are not real.
+        line = re.sub(r" +([,.;:!?])", r"\1", line)
         if line:
             lines.append(line)
         parts.clear()
@@ -178,15 +192,35 @@ def parse_article(html: bytes | str, source_url: str) -> dict[str, str]:
             lines.extend(_table_lines(node))
             return
 
+        if node.name == "dt":
+            # Keep each spec label with its value: "Socket: AM5".
+            finish_line()
+            for child in node.children:
+                visit(child)
+            parts.append(": ")
+            return
+
+        if node.name == "dd":
+            parts.append(" ")
+            for child in node.children:
+                visit(child)
+            finish_line()
+            return
+
         is_block = node.name in block_tags
+        separates_words = not is_block and node.name not in inline_tags
         if is_block:
             finish_line()
+        elif separates_words:
+            parts.append(" ")
 
         for child in node.children:
             visit(child)
 
         if is_block:
             finish_line()
+        elif separates_words:
+            parts.append(" ")
 
     _label_chart_rows(article)
     visit(article)
