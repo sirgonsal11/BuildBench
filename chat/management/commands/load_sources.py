@@ -22,6 +22,13 @@ class Command(BaseCommand):
             '--reload', action='store_true',
             help='Also rebuild the indexed chunks (downloads every enabled source).',
         )
+        parser.add_argument(
+            '--budget', type=float, default=600,
+            help=(
+                'Seconds the reload may run (default 600). Unlike the web reload, '
+                'the CLI is not bound by a request timeout.'
+            ),
+        )
 
     def handle(self, *args, **options):
         try:
@@ -48,7 +55,7 @@ class Command(BaseCommand):
 
         if options['reload']:
             try:
-                result = knowledge_base.reload_knowledge_base()
+                result = knowledge_base.reload_knowledge_base(budget=options['budget'])
             except knowledge_base.KnowledgeBaseError as exc:
                 raise CommandError(f'Reload failed: {exc}') from exc
             skipped = result.get('skipped', [])
@@ -56,6 +63,10 @@ class Command(BaseCommand):
                 f'Reloaded: {result["source_count"] - len(skipped)} of '
                 f'{result["source_count"]} sources, {result["chunk_count"]} chunks.'
             ))
+            if skipped:
+                self.stdout.write(self.style.WARNING(
+                    f'Partial reload: {len(skipped)} source(s) were skipped.'
+                ))
             for item in skipped:
                 self.stdout.write(
                     self.style.WARNING(f'  skipped {item["title"]}: {item["reason"]}')

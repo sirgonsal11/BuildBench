@@ -6,12 +6,6 @@
       "runtimeExecutable": ".venv/bin/python",
       "runtimeArgs": ["manage.py", "runserver", "8010"],
       "port": 8010
-    },
-    {
-      "name": "django-local",
-      "runtimeExecutable": "python",
-      "runtimeArgs": ["manage.py", "runserver", "8010"],
-      "port": 8010
     }
   ]
 }

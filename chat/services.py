@@ -59,7 +59,9 @@ def build_context(chunks, max_chars=MAX_CONTEXT_CHARS):
             sources.append({
                 'number': numbers[source_id],
                 'title': chunk['source_title'],
-                'url': chunk['source_url'],
+                # The document-level link: chunks from one PDF can carry
+                # different #page=N citation URLs, but they share one [n].
+                'url': chunk.get('source_link', chunk.get('source_url')),
             })
         blocks.append(f'[{numbers[source_id]}] {chunk["source_title"]}\n{text}')
         used += len(text)
@@ -101,9 +103,11 @@ def generate_reply(message, history=(), chunks=()):
     the numbered context, the history and the current message. No tools are
     enabled, so Gemini cannot search the web.
 
-    Returns ``{'reply', 'sources': [{'title', 'url'}], 'usage': {...}}`` where
-    ``sources`` are the dataset sources the reply cites (a subset of those placed in the prompt). Raises
-    ``GeminiError`` on any failure.
+    Returns ``{'reply', 'sources': [{'number', 'title', 'url'}], 'usage': {...},
+    'truncated': bool}`` where ``sources`` are the dataset sources the reply
+    cites (a subset of those placed in the prompt) and ``truncated`` means the
+    reply hit the output-token limit. Raises ``GeminiError`` on any failure,
+    including a blocked prompt or an empty reply.
     """
     context_text, sources = build_context(chunks)
     api_key = settings.GEMINI_API_KEY
@@ -159,9 +163,26 @@ def generate_reply(message, history=(), chunks=()):
     except ValueError as exc:
         raise GeminiError('Gemini returned a response that could not be read.') from exc
 
+    if not isinstance(data, dict):
+        raise GeminiError('Gemini returned an unexpected response shape.')
+    if not data.get('candidates'):
+        block_reason = (data.get('promptFeedback') or {}).get('blockReason')
+        if block_reason:
+            raise GeminiError(
+                f'Gemini declined to answer this question ({block_reason}). '
+                'Try rephrasing it.',
+                status=422,
+            )
+        raise GeminiError('Gemini returned no answer. Try again.')
+
     try:
-        parts = data['candidates'][0].get('content', {}).get('parts', [])
-        reply = ''.join(part.get('text', '') for part in parts)
+        candidate = data['candidates'][0]
+        finish_reason = candidate.get('finishReason', '')
+        parts = (candidate.get('content') or {}).get('parts') or []
+        # Skip thought summaries if the model ever includes them.
+        reply = ''.join(
+            part.get('text', '') for part in parts if not part.get('thought')
+        )
         usage = data['usageMetadata']
         input_tokens = int(usage['promptTokenCount'])
         # Thinking tokens are billed as output but reported separately.
@@ -171,9 +192,21 @@ def generate_reply(message, history=(), chunks=()):
     except (KeyError, IndexError, TypeError, ValueError, AttributeError) as exc:
         raise GeminiError('Gemini returned an unexpected response shape.') from exc
 
+    if not reply.strip():
+        # An empty reply must never reach the chat history (Gemini rejects
+        # empty turns), so report why instead of returning it.
+        if finish_reason == 'MAX_TOKENS':
+            detail = 'it ran out of output tokens before writing an answer'
+        elif finish_reason:
+            detail = f'it stopped early ({finish_reason})'
+        else:
+            detail = 'it returned no text'
+        raise GeminiError(f'Gemini did not answer: {detail}. Try again or rephrase.')
+
     return {
         'reply': reply,
         'sources': cited_sources(reply, sources),
+        'truncated': finish_reason == 'MAX_TOKENS',
         'usage': {
             'input_tokens': input_tokens,
             'output_tokens': output_tokens,

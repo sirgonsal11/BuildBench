@@ -10,16 +10,20 @@ import socket
 import time
 from concurrent.futures import ALL_COMPLETED, FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from datetime import timedelta
-from html.parser import HTMLParser
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
 from django.conf import settings
 from django.db import transaction
+from django.urls import reverse
 from django.utils import timezone
 
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
+from ingestion.readers import parse_article
+from ingestion.preprocessing import clean_text, split_passages
+from django.core.files.storage import default_storage
+from ingestion import readers
 
 FETCH_TIMEOUT_SECONDS = 10
 # Kept modest: some sites drop connections when hit with many requests at once.
@@ -33,7 +37,7 @@ STOPWORDS = frozenset(
     'a an and are as at be but by can do does for from has have how i if in is it its '
     'me my of on or should so than that the their then there this to was we what when '
     'where which who why will with would you your about after all also any been being '
-    'did get more most not our out over some such they them these those too up use was '
+    'did get more most not our out over some such they them these those too up use '
     'were into just like'.split()
 )
 # A reload still marked "loading" this long after its budget ran out was
@@ -47,6 +51,9 @@ STALE_RELOAD_MESSAGE = (
 
 class KnowledgeBaseError(Exception):
     """A recoverable failure while rebuilding the knowledge base."""
+
+class HumanVerificationRequired(KnowledgeBaseError):
+    """The website redirected the loader to a human-verification page."""
 
 
 class ReloadInProgressError(KnowledgeBaseError):
@@ -74,31 +81,6 @@ def _is_stale_reload(state, now=None):
     )
     return now > deadline
 
-
-class _TextExtractor(HTMLParser):
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-        self._ignored_depth = 0
-
-    def handle_starttag(self, tag, attrs):
-        if tag in {'script', 'style', 'noscript'}:
-            self._ignored_depth += 1
-
-    def handle_endtag(self, tag):
-        if tag in {'script', 'style', 'noscript'} and self._ignored_depth:
-            self._ignored_depth -= 1
-
-    def handle_data(self, data):
-        if not self._ignored_depth:
-            text = ' '.join(data.split())
-            if text:
-                self.parts.append(text)
-
-    def text(self):
-        return '\n'.join(self.parts)
-
-
 def _serialize_source(source):
     return {
         'id': source.pk,
@@ -118,18 +100,35 @@ def list_sources():
     return [_serialize_source(source) for source in KnowledgeSource.objects.all()]
 
 
+def source_link(source):
+    """Document-level link for a source, used for citations and the topics page.
+
+    Web pages link to their URL. PDFs link to their original ``.pdf`` URL when
+    there is one, otherwise to the app's file view (bucket URLs are signed and
+    expire). Unlike a chunk's ``citation_url`` this never points at one page.
+    """
+    if source.source_type == 'web':
+        return source.location
+    if source.source_type == 'pdf':
+        if urlparse(source.location).path.lower().endswith('.pdf'):
+            return source.location
+        if source.uploaded_file:
+            return reverse('chat:knowledge_source_file', args=[source.pk])
+    return None
+
+
 def list_topics():
     """Public view of the dataset: enabled sources that have indexed content.
 
     Only what a user needs to know what they can ask about: title, a one-line
-    description and (for web sources) the link. Chunk text is never exposed.
+    description and the source's link. Chunk text is never exposed.
     """
     sources = KnowledgeSource.objects.filter(enabled=True, chunks__isnull=False).distinct()
     return [
         {
             'title': source.title,
             'description': source.description,
-            'url': source.location if source.source_type == 'web' else None,
+            'url': source_link(source),
         }
         for source in sources
     ]
@@ -182,17 +181,24 @@ def fetch_source_text(url):
 
     request = Request(url, headers={'User-Agent': 'Buildbench-KnowledgeLoader/1.0'})
     with urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
+        final_url = urlparse(response.geturl())
+        host = final_url.hostname or ""
+        if (
+            (host == "userbenchmark.com" or host.endswith(".userbenchmark.com"))
+            and final_url.path.rstrip("/") == "/page/captcha"
+        ):
+            raise HumanVerificationRequired(
+                "This website requires human verification before Buildbench "
+                "can read it. Use a different source or upload a PDF instead."
+            )
         raw = response.read(MAX_DOCUMENT_BYTES + 1)
         if len(raw) > MAX_DOCUMENT_BYTES:
             raise KnowledgeBaseError('The source is larger than the 6 MB limit.')
         charset = response.headers.get_content_charset() or 'utf-8'
 
-    parser = _TextExtractor()
-    parser.feed(raw.decode(charset, errors='replace'))
-    text = parser.text().strip()
-    if not text:
-        raise KnowledgeBaseError('The source did not contain readable text.')
-    return text
+    html = raw.decode(charset, errors="replace")
+    document = parse_article(html, url)
+    return document["text"]
 
 
 def load_web_source(source):
@@ -209,37 +215,35 @@ def load_web_source(source):
         time.sleep(1)
         return fetch_source_text(source['location'])
 
+def load_pdf_source(source):
+    file_name = source["uploaded_file_name"]
+    if not file_name:
+        raise KnowledgeBaseError(f'{source["title"]} has no uploaded PDF.')
+
+    citation_url = source["location"]
+    if not urlparse(citation_url).path.lower().endswith(".pdf"):
+        # Cite a stable app URL rather than default_storage.url(): bucket URLs
+        # are signed and expire, and local /media/ is only served in DEBUG.
+        citation_url = reverse("chat:knowledge_source_file", args=[source["id"]])
+
+    with default_storage.open(file_name, "rb") as file:
+        return readers.read_pdf(file, source["title"], citation_url)
 
 # Story 6 can add providers here without changing reload, storage, or callers.
 SOURCE_LOADERS = {
-    'web': load_web_source,
+    "web": load_web_source,
+    "pdf": load_pdf_source,
 }
 
 
 def preprocess_text(text):
-    """Default Story 7 extension point for cleaning text before chunking."""
-    return re.sub(r'\s+', ' ', text).strip()
+    """Clean source text while preserving headings and paragraph breaks."""
+    return clean_text(text)
 
 
 def chunk_text(text, size=CHUNK_SIZE, overlap=CHUNK_OVERLAP):
-    """Split text into overlapping chunks while preferring word boundaries."""
-    normalized = text.strip()
-    if not normalized:
-        return []
-
-    chunks = []
-    start = 0
-    while start < len(normalized):
-        end = min(start + size, len(normalized))
-        if end < len(normalized):
-            boundary = normalized.rfind(' ', start, end)
-            if boundary > start:
-                end = boundary
-        chunks.append(normalized[start:end].strip())
-        if end == len(normalized):
-            break
-        start = max(end - overlap, start + 1)
-    return chunks
+    """Split preprocessed source text into searchable passages."""
+    return split_passages(text, size=size, overlap=overlap)
 
 
 def _state():
@@ -255,6 +259,8 @@ def get_knowledge_base_status():
         status, error = KnowledgeBaseState.Status.ERROR, STALE_RELOAD_MESSAGE
     return {
         'status': status,
+        # A ready index with a note means some sources were skipped on reload.
+        'partial': status == KnowledgeBaseState.Status.READY and bool(error),
         'generation': state.generation,
         'source_count': KnowledgeSource.objects.filter(enabled=True).count(),
         'chunk_count': DocumentChunk.objects.count(),
@@ -277,7 +283,9 @@ def clear_knowledge_base():
     return get_knowledge_base_status()
 
 
-def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text, skip_failures=True):
+def reload_knowledge_base(
+    *, loaders=None, preprocessor=preprocess_text, skip_failures=True, budget=None
+):
     """Atomically replace indexed content from all enabled sources.
 
     With ``skip_failures`` (the default) a source that fails to download, times
@@ -285,11 +293,15 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text, skip_fa
     ``skipped`` entry, and the rest are indexed. If *no* source could be
     loaded, or ``skip_failures`` is False and any one fails, the reload fails
     and the existing chunks remain available.
-    Loader and preprocessing registries are injectable for tests and future
-    ingestion methods.
+    A reload that skipped anything is *partial*: the result's ``partial`` is
+    True and the status keeps a note listing what was left out.
+
+    ``budget`` overrides KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS for this run (the
+    CLI isn't bound by a web request's timeout). Loader and preprocessing
+    registries are injectable for tests and future ingestion methods.
     """
     loaders = SOURCE_LOADERS if loaders is None else loaders
-    budget = _reload_budget_seconds()
+    budget = _reload_budget_seconds() if budget is None else budget
     deadline = time.monotonic() + budget
     started_at = _claim_reload()
     # Only the reload that set this start time may finish or fail the state;
@@ -303,22 +315,35 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text, skip_fa
     try:
         sources = list(KnowledgeSource.objects.filter(enabled=True))
         prepared = []
-        loaded, skipped = _load_sources(
+        loaded_sources, skipped = _load_sources(
             sources, loaders, deadline, budget, skip_failures=skip_failures
         )
-        for source, text in zip(sources, loaded):
-            if text is None:
-                continue
-            chunks = chunk_text(preprocessor(text))
-            if not chunks:
+        for source, loaded in zip(sources, loaded_sources):
+            if loaded is None:
+                continue  # Failed to load; already listed in ``skipped``.
+            if isinstance(loaded, str):
+                documents = [{"text": loaded, "source_url": ""}]
+            else:
+                documents = loaded
+
+            source_chunks = []
+            for document in documents:
+                for passage in chunk_text(preprocessor(document["text"])):
+                    source_chunks.append(
+                        DocumentChunk(
+                            source=source,
+                            position=len(source_chunks),
+                            content=passage,
+                            citation_url=document["source_url"],
+                        )
+                    )
+
+            if not source_chunks:
                 if not skip_failures:
-                    raise KnowledgeBaseError(f'{source.title} produced no searchable text.')
+                    raise KnowledgeBaseError(f"{source.title} produced no searchable text.")
                 skipped.append({'title': source.title, 'reason': 'no searchable text'})
                 continue
-            prepared.extend(
-                DocumentChunk(source=source, position=index, content=content)
-                for index, content in enumerate(chunks)
-            )
+            prepared.extend(source_chunks)
         if sources and not prepared:
             raise KnowledgeBaseError(
                 'No source could be loaded, so the previously indexed content is '
@@ -343,7 +368,8 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text, skip_fa
             state.last_reloaded_at = timezone.now()
             # Not an error: a note that some sources were left out of this index.
             state.error = (
-                f'Skipped {len(skipped)} source(s) that could not be loaded: '
+                f'Partial reload: skipped {len(skipped)} of {len(sources)} '
+                'source(s) that could not be loaded: '
                 + _describe_skipped(skipped, limit=20)
                 if skipped else ''
             )[:2000]
@@ -359,6 +385,7 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text, skip_fa
 
     result = get_knowledge_base_status()
     result['skipped'] = skipped
+    result['partial'] = bool(skipped)
     return result
 
 
@@ -408,7 +435,9 @@ def _load_sources(sources, loaders, deadline, budget, skip_failures=True):
                 raise KnowledgeBaseError(message)
             failures.append({'title': source.title, 'reason': message})
             continue
-        jobs.append((position, source, loader, _serialize_source(source)))
+        record = _serialize_source(source)
+        record["uploaded_file_name"] = source.uploaded_file.name
+        jobs.append((position, source, loader, record))
     if not jobs:
         return texts, failures
 
@@ -483,11 +512,10 @@ def retrieve(query, limit=5):
             'source_title': chunk.source.title,
             'source_type': chunk.source.source_type,
             'source_reference': chunk.source.location,
-            'source_url': (
-                chunk.source.location
-                if chunk.source.source_type == 'web'
-                else None
+            'source_url': chunk.citation_url or (
+                chunk.source.location if chunk.source.source_type == 'web' else None
             ),
+            'source_link': source_link(chunk.source),
             'score': score,
         }
         for score, chunk in matches[:limit]

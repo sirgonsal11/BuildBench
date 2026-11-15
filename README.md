@@ -19,7 +19,7 @@ Open http://127.0.0.1:8000. Run the tests with `python manage.py test`.
 Get a Gemini API key at https://aistudio.google.com/apikey and set
 `GEMINI_API_KEY` in `.env` (gitignored, never commit it). Optional:
 `GEMINI_MODEL` (default `gemini-3.6-flash`) and `GEMINI_MAX_OUTPUT_TOKENS`
-(default `2048`, includes the model's thinking tokens).
+(default `8192`, includes the model's thinking tokens).
 
 ## How it works (RAG)
 
@@ -134,7 +134,9 @@ Likewise, `preprocess_text` is an explicit cleaning extension point.
 
 `retrieve` currently uses a small local keyword implementation (it scans every
 chunk, which is fine for thousands of chunks, not millions) and returns
-stable chunk/source identifiers, content, source metadata, and a score. Keeping
+stable chunk/source identifiers, content, source metadata, and a score
+(`source_url` is the chunk's own citation, e.g. a PDF page with `#page=N`;
+`source_link` is the whole document's link, used to number chat citations). Keeping
 that response shape allows a vector database or embedding retriever to replace
 the local implementation without changing chat consumers, while citation and
 logging stories can retain the exact chunk and source identifiers used.
@@ -153,6 +155,9 @@ Settings read from environment variables:
 | `GEMINI_MODEL` | Optional, default `gemini-3.6-flash` |
 | `DATABASE_URL` (or `POSTGRES_URL`) | Hosted Postgres URL. Required on Vercel; local dev falls back to SQLite |
 | `KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS` | Max seconds a reload may run (default `25`); keep it below the function timeout |
+| `AWS_STORAGE_BUCKET_NAME` | S3-compatible bucket for uploaded PDFs. Required on Vercel; local dev uses `media/` |
+| `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | Bucket credentials |
+| `AWS_S3_ENDPOINT_URL`, `AWS_S3_REGION_NAME` | Needed for non-AWS providers, e.g. R2 (`https://<account>.r2.cloudflarestorage.com`, `auto`) |
 
 ### Database on Vercel
 
@@ -169,6 +174,19 @@ DATABASE_URL='postgres://…' python manage.py createsuperuser
 ```
 
 Re-run `migrate` whenever a deploy adds migrations.
+
+### Uploaded PDFs on Vercel
+
+Uploaded knowledge-source files can't live on Vercel's filesystem either. Create
+a private bucket with any S3-compatible provider (AWS S3, Cloudflare R2, or
+Supabase Storage) and set the `AWS_*` variables above; files are stored under
+`media/` in the bucket. Until a bucket is configured, the admin rejects uploads
+on Vercel instead of failing on save.
+
+Citations link to `/knowledge-sources/<id>/file/#page=N`, which redirects to a
+fresh signed bucket URL (or streams the file locally), so links keep working
+after signed URLs expire. Vercel limits request bodies to 4.5 MB, which caps
+the size of a PDF uploaded through the admin.
 
 ### Knowledge-base reloads
 

@@ -206,7 +206,21 @@
     thread.append(wrap);
   }
 
-  function addAssistantMessage({ text, sources = [], usage = null, error = false, typing = false }) {
+  // Resolve a source URL (absolute, or app-relative like a PDF's file view) and
+  // allow only http(s), so a citation can never become a javascript: link.
+  function safeHref(url) {
+    if (!url) return null;
+    try {
+      const resolved = new URL(url, window.location.href);
+      return resolved.protocol === 'http:' || resolved.protocol === 'https:' ? resolved.href : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function addAssistantMessage({
+    text, sources = [], usage = null, truncated = false, error = false, typing = false,
+  }) {
     const wrap = el('div', 'message message-assistant' + (error ? ' message-error' : ''));
     wrap.append(el('p', 'eyebrow', 'Buildbench'));
 
@@ -227,10 +241,11 @@
         const item = el('li');
         item.dataset.n = source.number;  // matches the [n] citations in the reply
         item.append(el('span', 'source-title', source.title));
-        if (source.url && /^https?:\/\//i.test(source.url)) {
+        const href = safeHref(source.url);
+        if (href) {
           item.append(' — ');
-          const link = el('a', null, source.url);  // show the full link, not just a label
-          link.href = source.url;
+          const link = el('a', null, href);  // show the full link, not just a label
+          link.href = href;
           link.target = '_blank';
           link.rel = 'noopener';
           item.append(link);
@@ -239,6 +254,10 @@
       }
       box.append(list);
       wrap.append(box);
+    }
+
+    if (truncated) {
+      wrap.append(el('p', 'usage', 'This reply was cut off at the length limit.'));
     }
 
     if (usage) {
@@ -291,8 +310,14 @@
       if (!response.ok) {
         addAssistantMessage({ text: data.error || 'Something went wrong.', error: true });
       } else {
-        history.push({ role: 'user', content: text }, { role: 'assistant', content: data.reply });
-        addAssistantMessage({ text: data.reply, sources: data.sources, usage: data.usage });
+        const reply = typeof data.reply === 'string' ? data.reply : '';
+        // Gemini rejects empty turns, so never put one into the context.
+        if (reply.trim()) {
+          history.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
+        }
+        addAssistantMessage({
+          text: reply, sources: data.sources, usage: data.usage, truncated: data.truncated,
+        });
       }
     } catch {
       placeholder.remove();
