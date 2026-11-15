@@ -121,11 +121,20 @@ def knowledge_base_reload(request):
     except knowledge_base.KnowledgeBaseError as exc:
         messages.error(request, f'Knowledge-base reload failed: {exc}')
     else:
+        skipped = result.get('skipped', [])
+        loaded = result['source_count'] - len(skipped)
         messages.success(
             request,
-            f'Reloaded {result["chunk_count"]} chunks from '
+            f'Reloaded {result["chunk_count"]} chunks from {loaded} of '
             f'{result["source_count"]} enabled sources.',
         )
+        if skipped:
+            messages.warning(
+                request,
+                f'Skipped {len(skipped)} source(s) that could not be loaded: '
+                + '; '.join(item['title'] for item in skipped[:10])
+                + ('...' if len(skipped) > 10 else ''),
+            )
     return redirect('chat:knowledge_base_dashboard')
 
 

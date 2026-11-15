@@ -173,8 +173,11 @@ Re-run `migrate` whenever a deploy adds migrations.
 ### Knowledge-base reloads
 
 Reloads run inside the admin's request, so they are time-bounded: sources load
-in parallel, and if the budget runs out the reload fails with the slow sources
-named while the previous index stays live. A reload that was killed anyway
+in parallel (4 at a time, with one retry after a dropped connection). A source
+that fails, times out, or has no readable text is **skipped**: the rest are
+indexed, and the skipped ones are listed in the dashboard message, in the
+dashboard's Note, in the API's `skipped` field, and by `load_sources --reload`.
+If *no* source can be loaded, the reload fails and the previous index stays live. A reload that was killed anyway
 (e.g. by a platform timeout) shows as an error after its budget plus a minute,
 and can then be retried. Only one reload runs at a time; the API returns `409`
 for a second one.

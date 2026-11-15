@@ -51,8 +51,14 @@ class Command(BaseCommand):
                 result = knowledge_base.reload_knowledge_base()
             except knowledge_base.KnowledgeBaseError as exc:
                 raise CommandError(f'Reload failed: {exc}') from exc
+            skipped = result.get('skipped', [])
             self.stdout.write(self.style.SUCCESS(
-                f'Reloaded: {result["source_count"]} sources, {result["chunk_count"]} chunks.'
+                f'Reloaded: {result["source_count"] - len(skipped)} of '
+                f'{result["source_count"]} sources, {result["chunk_count"]} chunks.'
             ))
+            for item in skipped:
+                self.stdout.write(
+                    self.style.WARNING(f'  skipped {item["title"]}: {item["reason"]}')
+                )
         else:
             self.stdout.write('Now reload the knowledge base at /knowledge-base/ to build the chunks.')

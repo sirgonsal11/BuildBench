@@ -44,7 +44,7 @@
     </dl>
 
     {% if kb_status.error %}
-    <p class="operation-error"><strong>Last error:</strong> {{ kb_status.error }}</p>
+    <p class="operation-error"><strong>{% if kb_status.status == 'ready' %}Note{% else %}Last error{% endif %}:</strong> {{ kb_status.error }}</p>
     {% endif %}
 
     <div class="admin-actions">

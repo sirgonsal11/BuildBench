@@ -444,6 +444,84 @@ class KnowledgeBaseServiceTests(TestCase):
             ['Text from A First Guide', 'Text from PC Building Guide'],
         )
 
+    def _add_flaky_source(self):
+        return KnowledgeSource.objects.create(
+            title='Flaky Guide', source_type='web', location='https://example.com/flaky',
+        )
+
+    @staticmethod
+    def _flaky_loader(source):
+        if source['title'] == 'Flaky Guide':
+            raise ConnectionResetError('connection closed')
+        return 'Good page text'
+
+    def test_failing_source_is_skipped_and_the_rest_are_indexed(self):
+        flaky = self._add_flaky_source()
+
+        result = knowledge_base.reload_knowledge_base(loaders={'web': self._flaky_loader})
+
+        self.assertEqual(result['status'], KnowledgeBaseState.Status.READY)
+        self.assertEqual([item['title'] for item in result['skipped']], ['Flaky Guide'])
+        self.assertIn('connection closed', result['skipped'][0]['reason'])
+        self.assertFalse(DocumentChunk.objects.filter(source=flaky).exists())
+        self.assertTrue(DocumentChunk.objects.filter(source=self.source).exists())
+        # The skipped source is reported as a note, and clears on the next clean reload.
+        self.assertIn('Flaky Guide', knowledge_base.get_knowledge_base_status()['error'])
+        flaky.delete()
+        knowledge_base.reload_knowledge_base(loaders={'web': self._flaky_loader})
+        self.assertIsNone(knowledge_base.get_knowledge_base_status()['error'])
+
+    def test_strict_mode_still_fails_on_any_failure(self):
+        self._add_flaky_source()
+        knowledge_base.reload_knowledge_base(loaders={'web': lambda source: 'Known good content'})
+
+        with self.assertRaises(knowledge_base.KnowledgeBaseError):
+            knowledge_base.reload_knowledge_base(
+                loaders={'web': self._flaky_loader}, skip_failures=False,
+            )
+
+        self.assertEqual(
+            set(DocumentChunk.objects.values_list('content', flat=True)),
+            {'Known good content'},
+        )
+
+    def test_empty_page_is_skipped_not_fatal(self):
+        empty = KnowledgeSource.objects.create(
+            title='Empty Guide', source_type='web', location='https://example.com/empty',
+        )
+
+        result = knowledge_base.reload_knowledge_base(
+            loaders={'web': lambda source: '   ' if source['title'] == 'Empty Guide' else 'Real text'},
+        )
+
+        self.assertEqual([item['title'] for item in result['skipped']], ['Empty Guide'])
+        self.assertFalse(DocumentChunk.objects.filter(source=empty).exists())
+
+    def test_dropped_connection_is_retried_once(self):
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if len(calls) == 1:
+                raise urllib.error.URLError('connection reset')
+            return 'Page text'
+
+        with patch('chat.knowledge_base.fetch_source_text', fetch), \
+                patch('chat.knowledge_base.time.sleep'):
+            text = knowledge_base.load_web_source({'location': 'https://example.com/x'})
+
+        self.assertEqual((text, len(calls)), ('Page text', 2))
+
+        def forbidden(url):
+            calls.append(url)
+            raise urllib.error.HTTPError(url, 403, 'Forbidden', {}, None)
+
+        calls.clear()
+        with patch('chat.knowledge_base.fetch_source_text', forbidden), \
+                self.assertRaises(urllib.error.HTTPError):
+            knowledge_base.load_web_source({'location': 'https://example.com/x'})
+        self.assertEqual(len(calls), 1)  # HTTP errors are not retried
+
 
 class KnowledgeBaseAdminTests(TestCase):
     def setUp(self):

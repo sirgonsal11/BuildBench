@@ -6,10 +6,12 @@ then be replaced without changing those callers.
 """
 
 import re
+import socket
 import time
-from concurrent.futures import FIRST_EXCEPTION, ThreadPoolExecutor, wait
+from concurrent.futures import ALL_COMPLETED, FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from datetime import timedelta
 from html.parser import HTMLParser
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 
@@ -20,7 +22,8 @@ from django.utils import timezone
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 
 FETCH_TIMEOUT_SECONDS = 10
-MAX_PARALLEL_FETCHES = 8
+# Kept modest: some sites drop connections when hit with many requests at once.
+MAX_PARALLEL_FETCHES = 4
 MAX_DOCUMENT_BYTES = 6_000_000
 CHUNK_SIZE = 1_000
 CHUNK_OVERLAP = 150
@@ -193,8 +196,18 @@ def fetch_source_text(url):
 
 
 def load_web_source(source):
-    """Load a source record whose location is an HTTP(S) URL."""
-    return fetch_source_text(source['location'])
+    """Load a source record whose location is an HTTP(S) URL.
+
+    A dropped connection or timeout is retried once; HTTP errors (403, 404, ...)
+    are not, since asking again won't change the answer.
+    """
+    try:
+        return fetch_source_text(source['location'])
+    except HTTPError:
+        raise
+    except (URLError, ConnectionError, TimeoutError, socket.timeout):
+        time.sleep(1)
+        return fetch_source_text(source['location'])
 
 
 # Story 6 can add providers here without changing reload, storage, or callers.
@@ -264,10 +277,14 @@ def clear_knowledge_base():
     return get_knowledge_base_status()
 
 
-def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text):
+def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text, skip_failures=True):
     """Atomically replace indexed content from all enabled sources.
 
-    Existing chunks remain available if downloading or parsing any source fails.
+    With ``skip_failures`` (the default) a source that fails to download, times
+    out or has no readable text is skipped and listed in the result's
+    ``skipped`` entry, and the rest are indexed. If *no* source could be
+    loaded, or ``skip_failures`` is False and any one fails, the reload fails
+    and the existing chunks remain available.
     Loader and preprocessing registries are injectable for tests and future
     ingestion methods.
     """
@@ -286,14 +303,26 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text):
     try:
         sources = list(KnowledgeSource.objects.filter(enabled=True))
         prepared = []
-        loaded = _load_sources(sources, loaders, deadline, budget)
+        loaded, skipped = _load_sources(
+            sources, loaders, deadline, budget, skip_failures=skip_failures
+        )
         for source, text in zip(sources, loaded):
+            if text is None:
+                continue
             chunks = chunk_text(preprocessor(text))
             if not chunks:
-                raise KnowledgeBaseError(f'{source.title} produced no searchable text.')
+                if not skip_failures:
+                    raise KnowledgeBaseError(f'{source.title} produced no searchable text.')
+                skipped.append({'title': source.title, 'reason': 'no searchable text'})
+                continue
             prepared.extend(
                 DocumentChunk(source=source, position=index, content=content)
                 for index, content in enumerate(chunks)
+            )
+        if sources and not prepared:
+            raise KnowledgeBaseError(
+                'No source could be loaded, so the previously indexed content is '
+                'unchanged. ' + _describe_skipped(skipped, limit=5)
             )
 
         with transaction.atomic():
@@ -312,7 +341,12 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text):
             )
             state.generation += 1
             state.last_reloaded_at = timezone.now()
-            state.error = ''
+            # Not an error: a note that some sources were left out of this index.
+            state.error = (
+                f'Skipped {len(skipped)} source(s) that could not be loaded: '
+                + _describe_skipped(skipped, limit=20)
+                if skipped else ''
+            )[:2000]
             state.save()
     except Exception as exc:
         owned_state.update(
@@ -323,7 +357,15 @@ def reload_knowledge_base(*, loaders=None, preprocessor=preprocess_text):
             raise
         raise KnowledgeBaseError(str(exc)) from exc
 
-    return get_knowledge_base_status()
+    result = get_knowledge_base_status()
+    result['skipped'] = skipped
+    return result
+
+
+def _describe_skipped(skipped, limit):
+    shown = '; '.join(f'{item["title"]} ({item["reason"]})' for item in skipped[:limit])
+    extra = len(skipped) - limit
+    return shown + (f'; and {extra} more' if extra > 0 else '')
 
 
 def _claim_reload():
@@ -346,48 +388,72 @@ def _claim_reload():
     return now
 
 
-def _load_sources(sources, loaders, deadline, budget):
-    """Run each source's loader in parallel and return their texts in order.
+def _load_sources(sources, loaders, deadline, budget, skip_failures=True):
+    """Run each source's loader in parallel.
 
-    Fails fast on the first loader error, and gives up on loaders still running
-    when the reload budget runs out so the request ends before the platform
-    kills it.
+    Returns ``(texts, failures)``: ``texts`` is aligned with ``sources`` (``None``
+    where a source failed) and ``failures`` is a list of ``{'title', 'reason'}``.
+
+    With ``skip_failures`` False it instead fails fast on the first loader
+    error. Either way it gives up on loaders still running when the reload
+    budget runs out, so the request ends before the platform kills it.
     """
-    jobs = []
-    for source in sources:
+    jobs, failures = [], []
+    texts = [None] * len(sources)
+    for position, source in enumerate(sources):
         loader = loaders.get(source.source_type)
         if loader is None:
-            raise KnowledgeBaseError(
-                f'No loader is registered for source type "{source.source_type}".'
-            )
-        jobs.append((source, loader, _serialize_source(source)))
+            message = f'No loader is registered for source type "{source.source_type}".'
+            if not skip_failures:
+                raise KnowledgeBaseError(message)
+            failures.append({'title': source.title, 'reason': message})
+            continue
+        jobs.append((position, source, loader, _serialize_source(source)))
     if not jobs:
-        return []
+        return texts, failures
 
     pool = ThreadPoolExecutor(max_workers=min(MAX_PARALLEL_FETCHES, len(jobs)))
     try:
         futures = [
-            (source, pool.submit(loader, record)) for source, loader, record in jobs
+            (position, source, pool.submit(loader, record))
+            for position, source, loader, record in jobs
         ]
         done, pending = wait(
-            [future for _, future in futures],
+            [future for _, _, future in futures],
             timeout=max(0, deadline - time.monotonic()),
-            return_when=FIRST_EXCEPTION,
+            return_when=ALL_COMPLETED if skip_failures else FIRST_EXCEPTION,
         )
-        for source, future in futures:
-            if future in done and future.exception() is not None:
+        for position, source, future in futures:
+            if future not in done:
+                continue
+            if future.exception() is None:
+                texts[position] = future.result()
+            elif skip_failures:
+                failures.append(
+                    {'title': source.title, 'reason': str(future.exception())[:150]}
+                )
+            else:
                 raise KnowledgeBaseError(
                     f'{source.title}: {future.exception()}'
                 ) from future.exception()
         if pending:
             waiting_on = ', '.join(
-                source.title for source, future in futures if future in pending
+                source.title for _, source, future in futures if future in pending
             )
-            raise KnowledgeBaseError(
-                f'Reload exceeded its {budget}-second limit while loading: '
-                f'{waiting_on}. The previously indexed content is unchanged.'
+            if not skip_failures:
+                raise KnowledgeBaseError(
+                    f'Reload exceeded its {budget}-second limit while loading: '
+                    f'{waiting_on}. The previously indexed content is unchanged.'
+                )
+            failures.extend(
+                {
+                    'title': source.title,
+                    'reason': f'still loading after the {budget}-second limit',
+                }
+                for _, source, future in futures
+                if future in pending
             )
-        return [future.result() for _, future in futures]
+        return texts, failures
     finally:
         # Don't block the request on abandoned fetches; their timeouts end them.
         pool.shutdown(wait=False, cancel_futures=True)
