@@ -1,4 +1,4 @@
-Django>=6.0,<7
+Django>=5.0,<7
 gunicorn>=23
 whitenoise>=6.8
 dj-database-url>=2.3

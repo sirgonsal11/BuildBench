@@ -6,6 +6,7 @@ app_name = 'chat'
 
 urlpatterns = [
     path('', views.index, name='index'),
+    path('topics/', views.topics, name='topics'),
     path('api/chat/', views.send_message, name='send_message'),
     path(
         'knowledge-base/',

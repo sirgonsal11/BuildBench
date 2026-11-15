@@ -21,10 +21,18 @@ from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 
 FETCH_TIMEOUT_SECONDS = 10
 MAX_PARALLEL_FETCHES = 8
-MAX_DOCUMENT_BYTES = 2_000_000
+MAX_DOCUMENT_BYTES = 6_000_000
 CHUNK_SIZE = 1_000
 CHUNK_OVERLAP = 150
 DEFAULT_RELOAD_BUDGET_SECONDS = 25
+# Filler words ignored by retrieve(); they match almost every chunk.
+STOPWORDS = frozenset(
+    'a an and are as at be but by can do does for from has have how i if in is it its '
+    'me my of on or should so than that the their then there this to was we what when '
+    'where which who why will with would you your about after all also any been being '
+    'did get more most not our out over some such they them these those too up use was '
+    'were into just like'.split()
+)
 # A reload still marked "loading" this long after its budget ran out was
 # killed (e.g. by a serverless timeout) and will never finish on its own.
 STALE_RELOAD_GRACE = timedelta(seconds=60)
@@ -94,6 +102,7 @@ def _serialize_source(source):
         'title': source.title,
         'source_type': source.source_type,
         'location': source.location,
+        'description': source.description,
         'configuration': source.configuration,
         'enabled': source.enabled,
         'created_at': source.created_at,
@@ -106,11 +115,29 @@ def list_sources():
     return [_serialize_source(source) for source in KnowledgeSource.objects.all()]
 
 
+def list_topics():
+    """Public view of the dataset: enabled sources that have indexed content.
+
+    Only what a user needs to know what they can ask about: title, a one-line
+    description and (for web sources) the link. Chunk text is never exposed.
+    """
+    sources = KnowledgeSource.objects.filter(enabled=True, chunks__isnull=False).distinct()
+    return [
+        {
+            'title': source.title,
+            'description': source.description,
+            'url': source.location if source.source_type == 'web' else None,
+        }
+        for source in sources
+    ]
+
+
 def add_source(
     *,
     title,
     source_type,
     location,
+    description='',
     configuration=None,
     enabled=True,
 ):
@@ -118,6 +145,7 @@ def add_source(
         title=title,
         source_type=source_type,
         location=location,
+        description=description,
         configuration=configuration or {},
         enabled=enabled,
     )
@@ -127,7 +155,7 @@ def add_source(
 
 
 def update_source(source_id, **changes):
-    allowed = {'title', 'source_type', 'location', 'configuration', 'enabled'}
+    allowed = {'title', 'source_type', 'location', 'description', 'configuration', 'enabled'}
     unexpected = set(changes) - allowed
     if unexpected:
         raise ValueError(f'Unsupported fields: {", ".join(sorted(unexpected))}')
@@ -153,7 +181,7 @@ def fetch_source_text(url):
     with urlopen(request, timeout=FETCH_TIMEOUT_SECONDS) as response:
         raw = response.read(MAX_DOCUMENT_BYTES + 1)
         if len(raw) > MAX_DOCUMENT_BYTES:
-            raise KnowledgeBaseError('The source is larger than the 2 MB limit.')
+            raise KnowledgeBaseError('The source is larger than the 6 MB limit.')
         charset = response.headers.get_content_charset() or 'utf-8'
 
     parser = _TextExtractor()
@@ -368,7 +396,7 @@ def _load_sources(sources, loaders, deadline, budget):
 def retrieve(query, limit=5):
     """Return a storage-agnostic retrieval result for future chat stories."""
     limit = max(1, min(int(limit), 20))
-    terms = {term.lower() for term in re.findall(r'[\w-]{2,}', query)}
+    terms = {term.lower() for term in re.findall(r'[\w-]{2,}', query)} - STOPWORDS
     if not terms:
         return []
 

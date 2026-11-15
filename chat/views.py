@@ -7,9 +7,11 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_base
-from .services import generate_reply
+from .services import GeminiError, generate_reply
 
 MAX_MESSAGE_LENGTH = 2000
+MAX_HISTORY_CHARS = 200_000
+RETRIEVAL_LIMIT = 5  # dataset chunks passed to the model per question
 
 SUGGESTIONS = [
     'What GPU fits a $1,200 build for 1440p gaming?',
@@ -19,9 +21,41 @@ SUGGESTIONS = [
 ]
 
 
+def _clean_history(raw):
+    """Validate client-supplied turns; return a clean list, or None if malformed.
+
+    The oldest turns are dropped if the history exceeds MAX_HISTORY_CHARS.
+    """
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return None
+    turns = []
+    for turn in raw:
+        if (
+            not isinstance(turn, dict)
+            or turn.get('role') not in ('user', 'assistant')
+            or not isinstance(turn.get('content'), str)
+        ):
+            return None
+        turns.append({'role': turn['role'], 'content': turn['content']})
+    while turns and sum(len(t['content']) for t in turns) > MAX_HISTORY_CHARS:
+        turns.pop(0)
+    return turns
+
+
 @require_GET
 def index(request):
-    return render(request, 'chat/index.html', {'suggestions': SUGGESTIONS})
+    return render(
+        request,
+        'chat/index.html',
+        {'suggestions': SUGGESTIONS, 'topics': knowledge_base.list_topics()},
+    )
+
+
+@require_GET
+def topics(request):
+    return render(request, 'chat/topics.html', {'topics': knowledge_base.list_topics()})
 
 
 @require_POST
@@ -42,7 +76,20 @@ def send_message(request):
             status=400,
         )
 
-    return JsonResponse(generate_reply(message, payload.get('history')))
+    history = _clean_history(payload.get('history'))
+    if history is None:
+        return JsonResponse({'error': 'history must be a list of {role, content} turns.'}, status=400)
+
+    # Search with the last earlier question too, so a follow-up like "what about
+    # the 4080?" still finds relevant chunks.
+    previous = next((t['content'] for t in reversed(history) if t['role'] == 'user'), '')
+    chunks = knowledge_base.retrieve(f'{previous} {message}'.strip(), limit=RETRIEVAL_LIMIT)
+
+    try:
+        result = generate_reply(message, history, chunks)
+    except GeminiError as exc:
+        return JsonResponse({'error': str(exc)}, status=exc.status)
+    return JsonResponse(result)
 
 
 @staff_member_required

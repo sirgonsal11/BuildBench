@@ -19,6 +19,26 @@ import dj_database_url
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
+def _load_dotenv(path):
+    """Load KEY=value lines from ``path`` into os.environ without overriding real env vars."""
+    try:
+        lines = path.read_text(encoding='utf-8-sig').splitlines()
+    except OSError:
+        return
+    for line in lines:
+        line = line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, _, value = line.partition('=')
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
+            value = value[1:-1]
+        os.environ.setdefault(key.strip(), value)
+
+
+_load_dotenv(BASE_DIR / '.env')
+
+
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/6.1/howto/deployment/checklist/
 
@@ -100,6 +120,13 @@ DATABASES = {
         }
     ),
 }
+
+# Gemini API (https://aistudio.google.com/apikey). The key is read from the environment
+# or from a gitignored .env file in the project root; never commit it.
+GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '').strip()
+GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.6-flash').strip()
+# Hard cap on tokens Gemini may generate per reply (includes thinking tokens).
+GEMINI_MAX_OUTPUT_TOKENS = int(os.environ.get('GEMINI_MAX_OUTPUT_TOKENS', '2048'))
 
 # Upper bound on one knowledge-base reload, which runs inside a web request.
 # Keep it below the hosting platform's function timeout (Vercel: maxDuration)

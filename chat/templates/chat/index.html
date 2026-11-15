@@ -13,21 +13,24 @@
 
     <section class="sidebar-section">
       <h2 class="eyebrow">Knowledge base</h2>
-      <p class="kb-status"><span class="dot dot-idle" aria-hidden="true"></span>Not connected</p>
+      {% if topics %}
+      <p class="kb-status"><span class="dot dot-live" aria-hidden="true"></span>{{ topics|length }} source{{ topics|length|pluralize }} loaded</p>
       <ul class="kb-list">
-        <li>PCWorld: Build vs. buy in 2026</li>
-        <li>Kingston: Top 10 build mistakes</li>
-        <li>Micro Center: Choosing PC parts</li>
-        <li>Dave's Computers: Assembly mistakes</li>
-        <li>WIRED: The challenge of building a PC</li>
+        {% for topic in topics %}
+        <li>{{ topic.title }}</li>
+        {% endfor %}
       </ul>
+      {% else %}
+      <p class="kb-status"><span class="dot dot-idle" aria-hidden="true"></span>No sources loaded yet</p>
+      {% endif %}
     </section>
 
     <footer class="sidebar-footer">
+      <a class="admin-link" href="{% url 'chat:topics' %}">What can I ask?</a>
       {% if request.user.is_staff %}
       <a class="admin-link" href="{% url 'chat:knowledge_base_dashboard' %}">Manage knowledge base</a>
       {% endif %}
-      <p>Answers will cite their sources. Double-check compatibility before you buy.</p>
+      <p>Answers come only from the loaded dataset, and cite the sources used. Double-check compatibility before you buy.</p>
     </footer>
   </aside>
 
