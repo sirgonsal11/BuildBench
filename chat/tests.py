@@ -1,5 +1,7 @@
+import io
 import json
 import threading
+import urllib.error
 from datetime import timedelta
 from unittest.mock import patch
 
@@ -10,6 +12,22 @@ from django.utils import timezone
 
 from . import knowledge_base
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
+from .services import build_context, build_system_prompt, cited_sources, gemini_url
+
+
+def _gemini_response(content, prompt_tokens, completion_tokens):
+    """A fake urlopen() result shaped like a Gemini generateContent response."""
+    body = json.dumps(
+        {
+            'candidates': [{'content': {'role': 'model', 'parts': [{'text': content}]}}],
+            'usageMetadata': {
+                'promptTokenCount': prompt_tokens,
+                'candidatesTokenCount': completion_tokens,
+            },
+        }
+    ).encode()
+    response = io.BytesIO(body)
+    return response
 
 from io import BytesIO
 from tempfile import TemporaryDirectory
@@ -28,17 +46,216 @@ class ChatPageTests(TestCase):
         self.assertContains(response, 'id="composer"')
 
 
+class LoadSourcesCommandTests(TestCase):
+    def run_command(self, path):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        call_command('load_sources', file=str(path), stdout=StringIO())
+
+    def test_creates_updates_and_is_idempotent(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 's.json'
+            path.write_text(json.dumps([
+                {'title': 'A', 'source_type': 'web', 'location': 'https://e.com/a', 'description': 'd1'},
+            ]))
+            self.run_command(path)
+            self.run_command(path)  # second run must not duplicate
+            self.assertEqual(KnowledgeSource.objects.count(), 1)
+
+            path.write_text(json.dumps([
+                {'title': 'A2', 'source_type': 'web', 'location': 'https://e.com/a', 'description': 'd2'},
+            ]))
+            self.run_command(path)
+            source = KnowledgeSource.objects.get()
+            self.assertEqual((source.title, source.description), ('A2', 'd2'))
+
+    def test_shipped_source_file_is_valid(self):
+        from django.core.management import call_command
+        from io import StringIO
+
+        call_command('load_sources', stdout=StringIO())
+        self.assertGreaterEqual(KnowledgeSource.objects.count(), 100)
+        self.assertFalse(KnowledgeSource.objects.filter(description='').exists())
+
+
+class TopicsPageTests(TestCase):
+    def test_public_page_lists_only_enabled_loaded_sources(self):
+        loaded = KnowledgeSource.objects.create(
+            title='PSU guide', location='https://example.com/psu',
+            description='Power supply wattage and efficiency.',
+        )
+        DocumentChunk.objects.create(source=loaded, position=0, content='secret chunk text')
+        off = KnowledgeSource.objects.create(
+            title='Disabled', location='https://example.com/off', enabled=False,
+        )
+        DocumentChunk.objects.create(source=off, position=0, content='x')
+        KnowledgeSource.objects.create(title='Not loaded yet', location='https://example.com/new')
+
+        response = self.client.get(reverse('chat:topics'))  # no login needed
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'PSU guide')
+        self.assertContains(response, 'Power supply wattage and efficiency.')
+        self.assertContains(response, 'https://example.com/psu')
+        self.assertNotContains(response, 'Disabled')
+        self.assertNotContains(response, 'Not loaded yet')
+        self.assertNotContains(response, 'secret chunk text')  # chunk text stays private
+
+    def test_empty_dataset_shows_a_message(self):
+        response = self.client.get(reverse('chat:topics'))
+        self.assertContains(response, 'No sources have been loaded yet')
+
+    def test_chat_sidebar_shows_loaded_sources(self):
+        source = KnowledgeSource.objects.create(title='GPU specs', location='https://example.com/g')
+        DocumentChunk.objects.create(source=source, position=0, content='x')
+        self.assertContains(self.client.get(reverse('chat:index')), 'GPU specs')
+
+
 class SendMessageTests(TestCase):
     url = reverse('chat:send_message')
 
     def post(self, body):
         return self.client.post(self.url, data=body, content_type='application/json')
 
-    def test_returns_reply(self):
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='test-model', GEMINI_MAX_OUTPUT_TOKENS=64)
+    @patch('chat.services.urllib.request.urlopen')
+    def test_returns_gemini_reply_with_token_usage(self, urlopen_mock):
+        urlopen_mock.return_value = _gemini_response(
+            'Get a Ryzen 5 7600.', prompt_tokens=12, completion_tokens=7,
+        )
         response = self.post(json.dumps({'message': 'Which CPU should I pick?'}))
+
         self.assertEqual(response.status_code, 200)
-        self.assertIn('reply', response.json())
-        self.assertEqual(response.json()['sources'], [])
+        self.assertEqual(response.json()['reply'], 'Get a Ryzen 5 7600.')
+        self.assertEqual(response.json()['sources'], [])  # empty knowledge base
+        self.assertEqual(
+            response.json()['usage'],
+            {'input_tokens': 12, 'output_tokens': 7, 'total_tokens': 19},
+        )
+
+        request = urlopen_mock.call_args.args[0]
+        self.assertEqual(request.full_url, gemini_url())
+        self.assertEqual(request.get_header('X-goog-api-key'), 'test-key')
+        self.assertEqual(
+            json.loads(request.data),
+            {
+                'systemInstruction': {'parts': [{'text': build_system_prompt('')}]},
+                'contents': [{'role': 'user', 'parts': [{'text': 'Which CPU should I pick?'}]}],
+                'generationConfig': {'maxOutputTokens': 64},
+            },
+        )
+
+    @override_settings(GEMINI_API_KEY='test-key')
+    @patch('chat.services.urllib.request.urlopen')
+    def test_previous_turns_are_sent_to_gemini_as_context(self, urlopen_mock):
+        urlopen_mock.return_value = _gemini_response('ok', 1, 1)
+        history = [
+            {'role': 'user', 'content': 'earlier question'},
+            {'role': 'assistant', 'content': 'earlier answer'},
+        ]
+        self.post(json.dumps({'message': 'new question', 'history': history}))
+
+        sent = json.loads(urlopen_mock.call_args.args[0].data)
+        self.assertEqual(
+            sent['contents'],
+            [
+                {'role': 'user', 'parts': [{'text': 'earlier question'}]},
+                {'role': 'model', 'parts': [{'text': 'earlier answer'}]},
+                {'role': 'user', 'parts': [{'text': 'new question'}]},
+            ],
+        )
+
+    @override_settings(GEMINI_API_KEY='test-key')
+    @patch('chat.services.urllib.request.urlopen')
+    def test_dataset_chunks_ground_the_prompt_and_become_sources(self, urlopen_mock):
+        urlopen_mock.return_value = _gemini_response('Yes, 650W works [1].', 5, 5)
+        psu = KnowledgeSource.objects.create(
+            title='PSU guide', location='https://example.com/psu',
+        )
+        other = KnowledgeSource.objects.create(
+            title='Unrelated', location='https://example.com/other',
+        )
+        DocumentChunk.objects.create(
+            source=psu, position=0, content='An RTX 4070 needs a 650W power supply.',
+        )
+        DocumentChunk.objects.create(
+            source=other, position=0, content='Notes about monitor stands.',
+        )
+
+        response = self.post(json.dumps({'message': 'Is 650W enough for a 4070?'}))
+
+        self.assertEqual(
+            response.json()['sources'],
+            [{'number': 1, 'title': 'PSU guide', 'url': 'https://example.com/psu'}],
+        )
+        sent = json.loads(urlopen_mock.call_args.args[0].data)
+        system = sent['systemInstruction']['parts'][0]['text']
+        self.assertIn('[1] PSU guide\nAn RTX 4070 needs a 650W power supply.', system)
+        self.assertNotIn('monitor stands', system)
+        self.assertNotIn('tools', sent)  # no search/grounding tool is ever enabled
+
+    def test_only_sources_the_reply_cites_are_returned(self):
+        sources = [
+            {'number': 1, 'title': 'A', 'url': None},
+            {'number': 2, 'title': 'B', 'url': None},
+            {'number': 3, 'title': 'C', 'url': None},
+        ]
+        picked = lambda reply: [s['title'] for s in cited_sources(reply, sources)]
+        self.assertEqual(picked('Use X [3] and Y [1].'), ['A', 'C'])
+        self.assertEqual(picked('Both apply [1, 2].'), ['A', 'B'])
+        self.assertEqual(picked('Nothing relevant here.'), [])
+        self.assertEqual(picked('Made up [9].'), [])  # unknown numbers are ignored
+
+    def test_build_context_numbers_by_source_and_respects_budget(self):
+        def chunk(source_id, title, text):
+            return {
+                'source_id': source_id, 'source_title': title,
+                'source_url': None, 'content': text,
+            }
+
+        chunks = [chunk(1, 'A', 'x' * 10), chunk(2, 'B', 'y' * 10), chunk(1, 'A', 'z' * 10)]
+        text, sources = build_context(chunks)
+        self.assertEqual([s['title'] for s in sources], ['A', 'B'])
+        self.assertIn('[1] A\n' + 'z' * 10, text)
+
+        text, sources = build_context(chunks, max_chars=15)
+        self.assertEqual([s['title'] for s in sources], ['A'])  # B no longer fits
+        self.assertNotIn('y', text)
+
+    def test_malformed_history_is_rejected(self):
+        for bad in ('nope', [{'role': 'system', 'content': 'x'}], [{'role': 'user'}], [1]):
+            response = self.post(json.dumps({'message': 'hi', 'history': bad}))
+            self.assertEqual(response.status_code, 400)
+
+    @override_settings(GEMINI_API_KEY='')
+    def test_missing_api_key_gives_clear_error(self):
+        response = self.post(json.dumps({'message': 'hi'}))
+        self.assertEqual(response.status_code, 500)
+        self.assertIn('GEMINI_API_KEY', response.json()['error'])
+
+    @override_settings(GEMINI_API_KEY='test-key')
+    @patch('chat.services.urllib.request.urlopen')
+    def test_gemini_rate_limit_is_reported(self, urlopen_mock):
+        urlopen_mock.side_effect = urllib.error.HTTPError(
+            gemini_url(), 429, 'Too Many Requests', {},
+            io.BytesIO(b'{"error": {"message": "Rate limit reached for model"}}'),
+        )
+        response = self.post(json.dumps({'message': 'hi'}))
+        self.assertEqual(response.status_code, 429)
+        self.assertIn('Rate limit reached for model', response.json()['error'])
+
+    @override_settings(GEMINI_API_KEY='test-key')
+    @patch('chat.services.urllib.request.urlopen')
+    def test_network_failure_is_reported(self, urlopen_mock):
+        urlopen_mock.side_effect = urllib.error.URLError('offline')
+        response = self.post(json.dumps({'message': 'hi'}))
+        self.assertEqual(response.status_code, 502)
+        self.assertIn('Could not reach Gemini', response.json()['error'])
 
     def test_rejects_empty_message(self):
         response = self.post(json.dumps({'message': '   '}))
@@ -104,6 +321,7 @@ class KnowledgeBaseServiceTests(TestCase):
                 'source_type',
                 'source_reference',
                 'source_url',
+                'source_link',
                 'score',
             },
         )
@@ -425,6 +643,84 @@ class KnowledgeBaseServiceTests(TestCase):
             ['Text from A First Guide', 'Text from PC Building Guide'],
         )
 
+    def _add_flaky_source(self):
+        return KnowledgeSource.objects.create(
+            title='Flaky Guide', source_type='web', location='https://example.com/flaky',
+        )
+
+    @staticmethod
+    def _flaky_loader(source):
+        if source['title'] == 'Flaky Guide':
+            raise ConnectionResetError('connection closed')
+        return 'Good page text'
+
+    def test_failing_source_is_skipped_and_the_rest_are_indexed(self):
+        flaky = self._add_flaky_source()
+
+        result = knowledge_base.reload_knowledge_base(loaders={'web': self._flaky_loader})
+
+        self.assertEqual(result['status'], KnowledgeBaseState.Status.READY)
+        self.assertEqual([item['title'] for item in result['skipped']], ['Flaky Guide'])
+        self.assertIn('connection closed', result['skipped'][0]['reason'])
+        self.assertFalse(DocumentChunk.objects.filter(source=flaky).exists())
+        self.assertTrue(DocumentChunk.objects.filter(source=self.source).exists())
+        # The skipped source is reported as a note, and clears on the next clean reload.
+        self.assertIn('Flaky Guide', knowledge_base.get_knowledge_base_status()['error'])
+        flaky.delete()
+        knowledge_base.reload_knowledge_base(loaders={'web': self._flaky_loader})
+        self.assertIsNone(knowledge_base.get_knowledge_base_status()['error'])
+
+    def test_strict_mode_still_fails_on_any_failure(self):
+        self._add_flaky_source()
+        knowledge_base.reload_knowledge_base(loaders={'web': lambda source: 'Known good content'})
+
+        with self.assertRaises(knowledge_base.KnowledgeBaseError):
+            knowledge_base.reload_knowledge_base(
+                loaders={'web': self._flaky_loader}, skip_failures=False,
+            )
+
+        self.assertEqual(
+            set(DocumentChunk.objects.values_list('content', flat=True)),
+            {'Known good content'},
+        )
+
+    def test_empty_page_is_skipped_not_fatal(self):
+        empty = KnowledgeSource.objects.create(
+            title='Empty Guide', source_type='web', location='https://example.com/empty',
+        )
+
+        result = knowledge_base.reload_knowledge_base(
+            loaders={'web': lambda source: '   ' if source['title'] == 'Empty Guide' else 'Real text'},
+        )
+
+        self.assertEqual([item['title'] for item in result['skipped']], ['Empty Guide'])
+        self.assertFalse(DocumentChunk.objects.filter(source=empty).exists())
+
+    def test_dropped_connection_is_retried_once(self):
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if len(calls) == 1:
+                raise urllib.error.URLError('connection reset')
+            return 'Page text'
+
+        with patch('chat.knowledge_base.fetch_source_text', fetch), \
+                patch('chat.knowledge_base.time.sleep'):
+            text = knowledge_base.load_web_source({'location': 'https://example.com/x'})
+
+        self.assertEqual((text, len(calls)), ('Page text', 2))
+
+        def forbidden(url):
+            calls.append(url)
+            raise urllib.error.HTTPError(url, 403, 'Forbidden', {}, None)
+
+        calls.clear()
+        with patch('chat.knowledge_base.fetch_source_text', forbidden), \
+                self.assertRaises(urllib.error.HTTPError):
+            knowledge_base.load_web_source({'location': 'https://example.com/x'})
+        self.assertEqual(len(calls), 1)  # HTTP errors are not retried
+
 
 class KnowledgeSourceFileViewTests(TestCase):
     def test_unknown_source_or_source_without_file_returns_404(self):
@@ -714,3 +1010,233 @@ class KnowledgeBaseAdminTests(TestCase):
         self.assertIn("human verification", errors)
         self.assertIn("upload a pdf", errors)
         self.assertFalse(KnowledgeSource.objects.filter(location=url).exists())
+
+
+def _raw_gemini_response(payload):
+    """A fake urlopen() result with an arbitrary Gemini response body."""
+    return io.BytesIO(json.dumps(payload).encode())
+
+
+class MergedPdfCitationTests(TestCase):
+    """PDF sources from main keep working with the chat and topics features."""
+
+    def test_topics_link_pdf_sources_to_their_file_or_original_pdf(self):
+        uploaded = KnowledgeSource.objects.create(
+            title='Uploaded manual', source_type='pdf',
+            location='https://example.com/manual-page',
+            uploaded_file='knowledge_sources/manual.pdf',
+        )
+        original = KnowledgeSource.objects.create(
+            title='Original PDF', source_type='pdf',
+            location='https://example.com/guide.pdf',
+            uploaded_file='knowledge_sources/guide.pdf',
+        )
+        for source in (uploaded, original):
+            DocumentChunk.objects.create(source=source, position=0, content='text')
+
+        topics = {t['title']: t['url'] for t in knowledge_base.list_topics()}
+
+        self.assertEqual(
+            topics['Uploaded manual'],
+            reverse('chat:knowledge_source_file', args=[uploaded.pk]),
+        )
+        self.assertEqual(topics['Original PDF'], 'https://example.com/guide.pdf')
+
+    def test_pdf_pages_get_contiguous_positions_and_a_document_level_link(self):
+        KnowledgeSource.objects.create(
+            title='Memory guide', source_type='pdf',
+            location='https://example.com/memory',
+            uploaded_file='knowledge_sources/memory.pdf',
+        )
+        file_url = reverse(
+            'chat:knowledge_source_file',
+            args=[KnowledgeSource.objects.get().pk],
+        )
+        pages = [
+            {'text': 'DDR5 memory timing basics. ' * 60, 'source_url': f'{file_url}#page=1'},
+            {'text': 'DDR5 memory overclocking notes. ' * 60, 'source_url': f'{file_url}#page=2'},
+        ]
+
+        knowledge_base.reload_knowledge_base(loaders={'pdf': lambda source: pages})
+
+        positions = list(DocumentChunk.objects.order_by('position').values_list('position', flat=True))
+        self.assertEqual(positions, list(range(len(positions))))
+        matches = knowledge_base.retrieve('DDR5 memory', limit=20)
+        self.assertEqual({m['source_link'] for m in matches}, {file_url})
+        self.assertTrue(all('#page=' in m['source_url'] for m in matches))
+
+        _, sources = build_context(matches)
+        self.assertEqual(sources, [{'number': 1, 'title': 'Memory guide', 'url': file_url}])
+
+
+class PartialReloadTests(TestCase):
+    def setUp(self):
+        self.fast = KnowledgeSource.objects.create(
+            title='Fast Guide', location='https://example.com/fast',
+        )
+        self.slow = KnowledgeSource.objects.create(
+            title='Slow Guide', location='https://example.com/slow',
+        )
+        self.release = threading.Event()
+        self.addCleanup(self.release.set)
+
+    def _loader(self, source):
+        if source['title'] == 'Slow Guide':
+            self.release.wait(5)
+        return 'Graphics card power guidance. ' * 20
+
+    def test_timed_out_source_is_skipped_and_reload_is_flagged_partial(self):
+        result = knowledge_base.reload_knowledge_base(
+            loaders={'web': self._loader}, budget=0.3,
+        )
+
+        self.assertTrue(result['partial'])
+        self.assertEqual([s['title'] for s in result['skipped']], ['Slow Guide'])
+        self.assertIn('0.3-second limit', result['skipped'][0]['reason'])
+        self.assertTrue(DocumentChunk.objects.filter(source=self.fast).exists())
+
+        status = knowledge_base.get_knowledge_base_status()
+        self.assertEqual(status['status'], KnowledgeBaseState.Status.READY)
+        self.assertTrue(status['partial'])
+        self.assertIn('Partial reload: skipped 1 of 2', status['error'])
+
+    def test_complete_reload_is_not_partial(self):
+        self.release.set()
+        result = knowledge_base.reload_knowledge_base(loaders={'web': self._loader})
+
+        self.assertFalse(result['partial'])
+        self.assertFalse(knowledge_base.get_knowledge_base_status()['partial'])
+
+    def test_dashboard_labels_partial_reload(self):
+        knowledge_base.reload_knowledge_base(loaders={'web': self._loader}, budget=0.3)
+        staff = get_user_model().objects.create_user('staff', password='pw', is_staff=True)
+        self.client.force_login(staff)
+
+        response = self.client.get(reverse('chat:knowledge_base_dashboard'))
+
+        self.assertContains(response, 'Note:</strong> Partial reload: skipped 1 of 2')
+
+    def test_failed_reload_is_not_partial(self):
+        def fail(_source):
+            raise RuntimeError('down')
+
+        with self.assertRaises(knowledge_base.KnowledgeBaseError):
+            knowledge_base.reload_knowledge_base(loaders={'web': fail})
+        self.assertFalse(knowledge_base.get_knowledge_base_status()['partial'])
+
+    @patch('chat.management.commands.load_sources.knowledge_base.reload_knowledge_base')
+    def test_load_sources_passes_its_budget_to_the_reload(self, reload_mock):
+        from django.core.management import call_command
+
+        reload_mock.return_value = {
+            'source_count': 2, 'chunk_count': 3, 'skipped': [], 'partial': False,
+        }
+        call_command('load_sources', '--reload', '--budget', '120', stdout=io.StringIO())
+        self.assertEqual(reload_mock.call_args.kwargs, {'budget': 120.0})
+
+        call_command('load_sources', '--reload', stdout=io.StringIO())
+        self.assertEqual(reload_mock.call_args.kwargs, {'budget': 600})
+
+
+@override_settings(GEMINI_API_KEY='test-key')
+class GeminiReplyEdgeCaseTests(TestCase):
+    url = reverse('chat:send_message')
+
+    def ask(self, history=None):
+        body = {'message': 'Which PSU?'}
+        if history is not None:
+            body['history'] = history
+        return self.client.post(self.url, data=json.dumps(body), content_type='application/json')
+
+    @staticmethod
+    def candidate(parts, finish_reason='STOP'):
+        return {
+            'candidates': [{'content': {'role': 'model', 'parts': parts}, 'finishReason': finish_reason}],
+            'usageMetadata': {'promptTokenCount': 3, 'candidatesTokenCount': 2},
+        }
+
+    @patch('chat.services.urllib.request.urlopen')
+    def test_empty_reply_is_an_error_not_a_blank_answer(self, urlopen_mock):
+        urlopen_mock.return_value = _raw_gemini_response(self.candidate([], 'MAX_TOKENS'))
+
+        response = self.ask()
+
+        self.assertEqual(response.status_code, 502)
+        self.assertIn('output tokens', response.json()['error'])
+
+    @patch('chat.services.urllib.request.urlopen')
+    def test_safety_stop_without_text_names_the_reason(self, urlopen_mock):
+        urlopen_mock.return_value = _raw_gemini_response(self.candidate([{'text': '  '}], 'SAFETY'))
+
+        response = self.ask()
+
+        self.assertEqual(response.status_code, 502)
+        self.assertIn('SAFETY', response.json()['error'])
+
+    @patch('chat.services.urllib.request.urlopen')
+    def test_cut_off_reply_is_returned_and_flagged(self, urlopen_mock):
+        urlopen_mock.return_value = _raw_gemini_response(
+            self.candidate([{'text': 'A 750W unit is'}], 'MAX_TOKENS')
+        )
+
+        response = self.ask()
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['reply'], 'A 750W unit is')
+        self.assertTrue(response.json()['truncated'])
+
+    @patch('chat.services.urllib.request.urlopen')
+    def test_complete_reply_is_not_truncated_and_skips_thought_parts(self, urlopen_mock):
+        urlopen_mock.return_value = _raw_gemini_response(self.candidate([
+            {'text': 'thinking...', 'thought': True},
+            {'text': 'Get a 750W unit.'},
+        ]))
+
+        response = self.ask()
+
+        self.assertEqual(response.json()['reply'], 'Get a 750W unit.')
+        self.assertFalse(response.json()['truncated'])
+
+    @patch('chat.services.urllib.request.urlopen')
+    def test_blocked_prompt_gets_a_clear_error(self, urlopen_mock):
+        urlopen_mock.return_value = _raw_gemini_response({
+            'promptFeedback': {'blockReason': 'SAFETY'},
+            'usageMetadata': {'promptTokenCount': 3},
+        })
+
+        response = self.ask()
+
+        self.assertEqual(response.status_code, 422)
+        self.assertIn('declined', response.json()['error'])
+
+    @patch('chat.services.urllib.request.urlopen')
+    def test_history_sent_to_gemini_never_starts_with_an_assistant_turn(self, urlopen_mock):
+        urlopen_mock.return_value = _raw_gemini_response(self.candidate([{'text': 'ok'}]))
+
+        self.ask([
+            {'role': 'assistant', 'content': 'orphaned answer'},
+            {'role': 'user', 'content': 'earlier question'},
+            {'role': 'assistant', 'content': 'earlier answer'},
+        ])
+
+        contents = json.loads(urlopen_mock.call_args.args[0].data)['contents']
+        self.assertEqual(contents[0], {'role': 'user', 'parts': [{'text': 'earlier question'}]})
+        self.assertEqual(len(contents), 3)
+
+    @patch('chat.views.MAX_HISTORY_CHARS', 30)
+    @patch('chat.services.urllib.request.urlopen')
+    def test_trimming_long_history_keeps_it_starting_with_a_user_turn(self, urlopen_mock):
+        urlopen_mock.return_value = _raw_gemini_response(self.candidate([{'text': 'ok'}]))
+
+        self.ask([
+            {'role': 'user', 'content': 'q1' * 5},
+            {'role': 'assistant', 'content': 'a1' * 5},
+            {'role': 'user', 'content': 'q2' * 5},
+            {'role': 'assistant', 'content': 'a2' * 5},
+        ])
+
+        contents = json.loads(urlopen_mock.call_args.args[0].data)['contents']
+        self.assertEqual(
+            [(c['role'], c['parts'][0]['text']) for c in contents],
+            [('user', 'q2' * 5), ('model', 'a2' * 5), ('user', 'Which PSU?')],
+        )

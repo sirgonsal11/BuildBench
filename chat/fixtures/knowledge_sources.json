@@ -1,0 +1,1031 @@
+[
+  {
+    "title": "Graphics Cards Troubleshooting Guide Step by Step",
+    "source_type": "web",
+    "location": "https://box.co.uk/blog/gpu-display-troubleshooting-guide",
+    "description": "PC turns on, but nothing appears on the screen? Learn how to diagnose GPU no display issues step by step, from cables and power checks to BIOS and driver fixes.",
+    "enabled": true
+  },
+  {
+    "title": "Buying a gaming monitor in 2025? Here’s what you need to know - Edge Up",
+    "source_type": "web",
+    "location": "https://edgeup.asus.com/2025/buying-a-gaming-monitor-in-2025-heres-what-you-need-to-know/",
+    "description": "Many important specs separate a great gaming monitor from a run-of-the-mill display. Learn what separates the best from the rest here.",
+    "enabled": true
+  },
+  {
+    "title": "Air cooling vs. AIO liquid cooling: which CPU cooler is right for your build? - Edge Up",
+    "source_type": "web",
+    "location": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/",
+    "description": "Your choice of CPU cooler can make a big difference, not just in cooling but with the build process, acoustics, and aesthetics, too.",
+    "enabled": true
+  },
+  {
+    "title": "How the latest ASUS AM5 motherboards offer upgraded memory performance - Edge Up",
+    "source_type": "web",
+    "location": "https://edgeup.asus.com/2026/how-the-latest-am5-motherboards-offer-upgraded-memory-performance/",
+    "description": "Memory performance is a key concern for many folks building a AMD-powered PC. Here's how we're boosting DDR5 performance on this platform.",
+    "enabled": true
+  },
+  {
+    "title": "New CPU? No problem: how to update your BIOS without a processor using BIOS FlashBack™ - Edge Up",
+    "source_type": "web",
+    "location": "https://edgeup.asus.com/2026/new-cpu-no-problem-how-to-update-your-bios-without-a-processor-using-bios-flashback/",
+    "description": "BIOS FlashBack allows you to update BIOS even without a running CPU, helping to ensure that you can use a new CPU with an older motherboard.",
+    "enabled": true
+  },
+  {
+    "title": "80 Plus efficiency ratings",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/80_Plus",
+    "description": "PSU efficiency tiers: Bronze, Gold, Platinum and what they mean.",
+    "enabled": true
+  },
+  {
+    "title": "ATX form factor",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/ATX",
+    "description": "ATX motherboard and PSU standards and sizes.",
+    "enabled": true
+  },
+  {
+    "title": "BIOS",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/BIOS",
+    "description": "What the BIOS does, settings and firmware updates.",
+    "enabled": true
+  },
+  {
+    "title": "Benchmarking",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Benchmark_(computing)",
+    "description": "How benchmarks measure CPU and GPU performance.",
+    "enabled": true
+  },
+  {
+    "title": "Central processing unit (CPU)",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Central_processing_unit",
+    "description": "What a CPU does, cores, clock speed, cache and how processors are designed.",
+    "enabled": true
+  },
+  {
+    "title": "Chipsets",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Chipset",
+    "description": "What a motherboard chipset is and what features it controls.",
+    "enabled": true
+  },
+  {
+    "title": "Computer cases",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Computer_case",
+    "description": "Case sizes, airflow, drive bays and what fits in each case.",
+    "enabled": true
+  },
+  {
+    "title": "Computer cooling",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Computer_cooling",
+    "description": "Air and liquid cooling, fans, heat sinks and keeping temperatures down.",
+    "enabled": true
+  },
+  {
+    "title": "DDR4 memory",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/DDR4_SDRAM",
+    "description": "DDR4 RAM speeds, voltages and capabilities.",
+    "enabled": true
+  },
+  {
+    "title": "DDR5 memory",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/DDR5_SDRAM",
+    "description": "DDR5 RAM speeds, improvements over DDR4 and compatibility.",
+    "enabled": true
+  },
+  {
+    "title": "Electrostatic discharge",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Electrostatic_discharge",
+    "description": "ESD risks when handling components and how to avoid damage.",
+    "enabled": true
+  },
+  {
+    "title": "Nvidia GeForce RTX 40 series",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/GeForce_40_series",
+    "description": "RTX 40 series GPU models, specs and features.",
+    "enabled": true
+  },
+  {
+    "title": "Graphics processing unit (GPU)",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Graphics_processing_unit",
+    "description": "What GPUs do, how they differ from CPUs, integrated vs dedicated graphics.",
+    "enabled": true
+  },
+  {
+    "title": "Hard disk drives (HDD)",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Hard_disk_drive",
+    "description": "How hard drives work, capacity, speed and when to use them.",
+    "enabled": true
+  },
+  {
+    "title": "Heat sinks",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Heat_sink",
+    "description": "How heat sinks and coolers dissipate heat from components.",
+    "enabled": true
+  },
+  {
+    "title": "Intel Core processors",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Intel_Core",
+    "description": "Intel Core CPU generations and lineup.",
+    "enabled": true
+  },
+  {
+    "title": "Intel LGA 1700 socket",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/LGA_1700",
+    "description": "LGA 1700 socket and supported Intel CPUs.",
+    "enabled": true
+  },
+  {
+    "title": "M.2 drives and slots",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/M.2",
+    "description": "M.2 form factors, keys and what slots support.",
+    "enabled": true
+  },
+  {
+    "title": "Mini-ITX",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Mini-ITX",
+    "description": "Small form factor builds and Mini-ITX boards.",
+    "enabled": true
+  },
+  {
+    "title": "Motherboards",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Motherboard",
+    "description": "Motherboard components, sockets, slots, headers and how parts connect.",
+    "enabled": true
+  },
+  {
+    "title": "Multi-core processors",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Multi-core_processor",
+    "description": "How multiple CPU cores work and what they mean for performance.",
+    "enabled": true
+  },
+  {
+    "title": "NVMe storage",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/NVM_Express",
+    "description": "NVMe SSD interface, speeds and how it differs from SATA.",
+    "enabled": true
+  },
+  {
+    "title": "Overclocking",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Overclocking",
+    "description": "Overclocking CPUs, GPUs and RAM: benefits, risks and cooling needs.",
+    "enabled": true
+  },
+  {
+    "title": "PCI Express (PCIe)",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/PCI_Express",
+    "description": "PCIe generations, lanes and slots for GPUs and drives.",
+    "enabled": true
+  },
+  {
+    "title": "Power supply units (PSU)",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Power_supply_unit_(computer)",
+    "description": "PSU wattage, connectors, rails and choosing a power supply.",
+    "enabled": true
+  },
+  {
+    "title": "AMD Radeon RX 7000 series",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Radeon_RX_7000_series",
+    "description": "Radeon RX 7000 series GPU models, specs and features.",
+    "enabled": true
+  },
+  {
+    "title": "RAM (random-access memory)",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Random-access_memory",
+    "description": "How RAM works, capacity, speed and types of memory.",
+    "enabled": true
+  },
+  {
+    "title": "Ray tracing in graphics",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Ray_tracing_(graphics)",
+    "description": "What ray tracing is and why it demands GPU power.",
+    "enabled": true
+  },
+  {
+    "title": "Refresh rate",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Refresh_rate",
+    "description": "Monitor refresh rate, 60Hz vs 144Hz and smoothness in games.",
+    "enabled": true
+  },
+  {
+    "title": "AMD Ryzen processors",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Ryzen",
+    "description": "AMD Ryzen CPU generations and lineup.",
+    "enabled": true
+  },
+  {
+    "title": "SATA interface",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Serial_ATA",
+    "description": "SATA versions, speeds and connecting drives.",
+    "enabled": true
+  },
+  {
+    "title": "AMD AM5 socket",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Socket_AM5",
+    "description": "AM5 socket, supported Ryzen CPUs and DDR5 requirement.",
+    "enabled": true
+  },
+  {
+    "title": "Solid-state drives (SSD)",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Solid-state_drive",
+    "description": "SSD types, speed, endurance and how they compare to hard drives.",
+    "enabled": true
+  },
+  {
+    "title": "Thermal design power (TDP)",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Thermal_design_power",
+    "description": "What TDP means for cooling and power planning.",
+    "enabled": true
+  },
+  {
+    "title": "Thermal paste",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/Thermal_paste",
+    "description": "What thermal paste is, how to apply it and why it matters.",
+    "enabled": true
+  },
+  {
+    "title": "UEFI firmware",
+    "source_type": "web",
+    "location": "https://en.wikipedia.org/wiki/UEFI",
+    "description": "UEFI vs legacy BIOS, secure boot and boot options.",
+    "enabled": true
+  },
+  {
+    "title": "Best GPU for 1440p Gaming: Evetech's Expert Buyer's Guide",
+    "source_type": "web",
+    "location": "https://evezone.evetech.co.za/build-lab/best-gpu-1440p-gaming-buying-guide",
+    "description": "Finding the best GPU for 1440p gaming can be tough. This guide simplifies it all! We break down VRAM, benchmarks, and top NVIDIA/AMD picks to help you a...",
+    "enabled": true
+  },
+  {
+    "title": "DDR5 Motherboard Compatibility: DDR4 and DDR5 Do Not Mix",
+    "source_type": "web",
+    "location": "https://evezone.evetech.co.za/build-lab/ddr5-motherboard-compatibility-ddr4-guide-sa",
+    "description": "DDR5 RAM will not fit a DDR4 motherboard. DDR5 starts at 4800MHz and runs at 1.1V against 1.2V for DDR4.",
+    "enabled": true
+  },
+  {
+    "title": "PC Component Compatibility Guide for SA PC Builders | Evetech",
+    "source_type": "web",
+    "location": "https://evezone.evetech.co.za/build-lab/pc-component-compatibility-guide-sa",
+    "description": "Struggling with PC component compatibility for your next build? This guide simplifies everything for South African builders. Learn how to match your CPU...",
+    "enabled": true
+  },
+  {
+    "title": "DDR5 vs Older Memory Standards on AM5 Motherboards",
+    "source_type": "web",
+    "location": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/",
+    "description": "DDR5 vs Older Memory Standards on AM5 Motherboards: real-world performance, SA pricing, power draw and which one delivers better value for your build. T...",
+    "enabled": true
+  },
+  {
+    "title": "PC Turns On But No Display: Complete Fix Guide",
+    "source_type": "web",
+    "location": "https://evezone.evetech.co.za/quick-bytes/pc-turns-on-but-no-display-complete-fix-guide",
+    "description": "PC Turns On But No Display: Complete Fix Guide. Diagnosis steps, proven fixes & when to seek professional help. SA-specific support info included.",
+    "enabled": true
+  },
+  {
+    "title": "Best PSU for RTX 4070 Ti in 2026 - 850W & 750W power supplie",
+    "source_type": "web",
+    "location": "https://geekchamp.com/best-psu-for-rtx-4070-ti-in-2026-850w-750w-power-supplies/",
+    "description": "Find the best PSU for RTX 4070 Ti in 2026 with reliable 750W and 850W picks, ATX 3.1 support, quiet efficiency, and upgrade headroom",
+    "enabled": true
+  },
+  {
+    "title": "RTX 4xxx and 12VHPWR / 12V-2x6 Cable Guidance - Seasonic Knowledge Base",
+    "source_type": "web",
+    "location": "https://knowledge.seasonic.com/article/72-psu-recommendations-for-nvidia-rtx-4000-cards",
+    "description": "With the introduction of new high-performance graphics cards in 2022, the new ATX 3.0 / PCIe 5.0 standard required a new connector, so the 12VHPWR was created.",
+    "enabled": true
+  },
+  {
+    "title": "DDR4 vs. DDR5: Which RAM Is Better for You? - Make Tech Easier",
+    "source_type": "web",
+    "location": "https://maketecheasier.com/ddr4-vs-ddr5-ram/",
+    "description": "DDR5 is the new kid on the block, promising blazing fast speeds and more capacity. Are you considering DDR4 vs. DDR5? Should you upgrade?",
+    "enabled": true
+  },
+  {
+    "title": "A Step by Step on How to Build a Gaming PC - Newb Computer Build",
+    "source_type": "web",
+    "location": "https://newbcomputerbuild.com/guide/a-step-by-step-on-how-to-build-a-gaming-pc",
+    "description": "If you are new to building gaming PC's and want to take on the challenge and real satisfaction you can get and want the best step-by-step guide, this is it.",
+    "enabled": true
+  },
+  {
+    "title": "Air Cooler vs AIO Liquid Cooler: How to Choose | NZXT",
+    "source_type": "web",
+    "location": "https://nzxt.com/blogs/news/air-cooler-vs-aio-liquid-cooler",
+    "description": "Both keep a modern CPU safe. Air is simpler with fewer failure points. AIOs hold lower temps under sustained load. Here is how to choose.",
+    "enabled": true
+  },
+  {
+    "title": "How Much PSU Wattage Do I Need? Sizing & 80 PLUS",
+    "source_type": "web",
+    "location": "https://nzxt.com/blogs/news/how-much-psu-wattage-do-i-need",
+    "description": "Size your PSU: add CPU and GPU power, add headroom, check the GPU maker's figure. Plus 80 PLUS tiers and what ATX 3.1 and 12V-2x6 mean.",
+    "enabled": true
+  },
+  {
+    "title": "What Size PC Case Do I Need? ITX, mATX, ATX Guide",
+    "source_type": "web",
+    "location": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need",
+    "description": "Match your PC case to your motherboard, GPU and cooling. Compare Mini-ITX, Micro-ATX, ATX and E-ATX, mid vs full tower, and radiator fit checks.",
+    "enabled": true
+  },
+  {
+    "title": "Gaming PC Turns On But No Display? Complete Troubleshooting & Repair G",
+    "source_type": "web",
+    "location": "https://primetechsupport.com/blogs/gaming-pc-repairs/gaming-pc-turns-on-but-no-display-complete-troubleshooting-amp-repair-guide",
+    "description": "Gaming PC powers on but shows no signal? Learn the real causes, step-by-step fixes, and when professional diagnostics are the smart move. Table of Contents Why Your Gaming PC Has No Display Step 1: Quick Checks Anyone Can Do Step 2: Check GPU and RAM Step 3: Advanced Diagnostics Common Mistakes t…",
+    "enabled": true
+  },
+  {
+    "title": "DDR4 vs DDR5: What's the difference and which RAM is better for you? - Reviewed",
+    "source_type": "web",
+    "location": "https://reviewed.com/laptops/features/ddr4-vs-ddr5",
+    "description": "text/html; charset=UTF-8\"> <title>DDR4 vs DDR5: What's the difference and which RAM is better for you? - Reviewed</title> <meta name=\"csrf-param\" content=\"authenticity_token\"> <meta name=\"csrf-token\" content=\"cin-_BvLOh-Dmd-mZtR5cd_ee2du_REpLSAGMgnEDn_sAdpAt6ul4WNkpzTgt_KxeF6mi-b-EOeFeA-Z9qI3Zw\">…",
+    "enabled": true
+  },
+  {
+    "title": "PC Powers On but No Display? What to Check | SunbeamTech",
+    "source_type": "web",
+    "location": "https://sunbeamtech.com/troubleshooting/pc-powers-on-but-no-display-what-to-check/",
+    "description": "PC powers on but no display? Check the monitor input, the cable port, RAM seating, GPU power and your debug LEDs in the right order to find the fault fast.",
+    "enabled": true
+  },
+  {
+    "title": "Ways to install Windows 11 | Microsoft Support",
+    "source_type": "web",
+    "location": "https://support.microsoft.com/en-us/windows/deployment/install-upgrade/ways-to-install-windows-11",
+    "description": "Learn how to install Windows 11, including the recommended option of using the Windows Update page in Settings.",
+    "enabled": true
+  },
+  {
+    "title": "AM5 vs AM4: Our Pick - Tech4Gamers",
+    "source_type": "web",
+    "location": "https://tech4gamers.com/am5-vs-am4/",
+    "description": "This article compares AM5 vs AM4 and answers whether you should upgrade from the AM4 to the new AM5 Socket or not.",
+    "enabled": true
+  },
+  {
+    "title": "AMD Ryzen™ 7 7800X3D Desktop Processor",
+    "source_type": "web",
+    "location": "https://www.amd.com/en/products/processors/desktops/ryzen/7000-series/amd-ryzen-7-7800x3d.html",
+    "description": "AMD Ryzen™ 7 7800X3D With AMD V-Cache™ Technology",
+    "enabled": true
+  },
+  {
+    "title": "BIOS Updates for AMD Ryzen™ Desktop Systems",
+    "source_type": "web",
+    "location": "https://www.amd.com/en/resources/support-articles/faqs/cpu-99.html",
+    "description": "BIOS Updates for AMD Ryzen™ Desktop Systems Skip to main content AMD Website Accessibility Statement Products Processors Accelerators Graphics Adaptiv",
+    "enabled": true
+  },
+  {
+    "title": "VRAM Explained: How Much You Need for Future-Proof Gaming｜ASUS Global",
+    "source_type": "web",
+    "location": "https://www.asus.com/blog/vram-explained-how-much-you-need-for-future-proof-gaming/",
+    "description": "Avoid VRAM bottlenecks. See how much VRAM you need for 1080p, 1440p, and 4K, and which RTX 50 and RX 9000 Series cards offer the best long-term value.",
+    "enabled": true
+  },
+  {
+    "title": "Troubleshooting - Device Boot Failure or No Display After Boot (Black Screen) | Official Support | ASUS Global",
+    "source_type": "web",
+    "location": "https://www.asus.com/support/faq/1014276/",
+    "description": "Troubleshooting - Device Boot Failure or No Display After Boot (Black Screen) | Official Support | ASUS Global ASUS Support FAQ FAQ Troubleshooting -",
+    "enabled": true
+  },
+  {
+    "title": "[Motherboard] ASUS motherboard troubleshooting via Q-LED indicators | Official Support | ASUS Global",
+    "source_type": "web",
+    "location": "https://www.asus.com/support/faq/1042678/",
+    "description": "[Motherboard] ASUS motherboard troubleshooting via Q-LED indicators | Official Support | ASUS Global ASUS Support FAQ FAQ [Motherboard] ASUS motherboa",
+    "enabled": true
+  },
+  {
+    "title": "[Motherboard] Troubleshooting - No Power/No Boot/No Display | Official Support | ASUS USA",
+    "source_type": "web",
+    "location": "https://www.asus.com/us/support/FAQ/1042632/",
+    "description": "[Motherboard] Troubleshooting - No Power/No Boot/No Display | Official Support | ASUS USA ASUS Support FAQ FAQ [Motherboard] Troubleshooting - No Powe",
+    "enabled": true
+  },
+  {
+    "title": "How to update BIOS in Windows | Official Support | ASUS USA",
+    "source_type": "web",
+    "location": "https://www.asus.com/us/support/faq/1008276/",
+    "description": "How to update BIOS in Windows | Official Support | ASUS USA ASUS Support FAQ FAQ How to update BIOS in Windows Last Update : 2026/09/17 16:02 Send to",
+    "enabled": true
+  },
+  {
+    "title": "[Motherboard]How to optimize the Memory performance by setting XMP(XMP Tweaked) or EXPO or DOCP in BIOS? | Official Support | ASUS USA",
+    "source_type": "web",
+    "location": "https://www.asus.com/us/support/faq/1042256/",
+    "description": "[Motherboard]How to optimize the Memory performance by setting XMP(XMP Tweaked) or EXPO or DOCP in BIOS? | Official Support | ASUS USA ASUS Support FA",
+    "enabled": true
+  },
+  {
+    "title": "How To Choose a PC Case?",
+    "source_type": "web",
+    "location": "https://www.coolermaster.com/en-global/guide-and-resources/how-to-choose-a-pc-case.html",
+    "description": "Coolermaster",
+    "enabled": true
+  },
+  {
+    "title": "AM4 vs AM5: What's the Difference? | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/eu/bp/explorer/diy-builder/blogs/am4-vs-am5-whats-the-difference/",
+    "description": "We go over the differences between the AM4 and AM5 Platform",
+    "enabled": true
+  },
+  {
+    "title": "Best PSU for RTX 4070 Ti | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/pt/en/explorer/diy-builder/power-supply-units/best-psu-for-rtx-4070-ti/",
+    "description": "The Nvidia GeForce RTX 4070 Ti needs power, and CORSAIR makes power supplies. Coincidence? I think not.",
+    "enabled": true
+  },
+  {
+    "title": "How Much RAM Does My Computer Need? | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/diy-builder/memory/how-much-ram-does-my-computer-need/",
+    "description": "A memory upgrade can make a huge different to the performance of your machine, but how much memory do you actually need? We reveal all.",
+    "enabled": true
+  },
+  {
+    "title": "How to Enable XMP/EXPO in your BIOS | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/diy-builder/memory/how-to-enable-xmpexpo-in-bios/",
+    "description": "Enabling XMP / EXPO is easy, free, and can yield a significant performance increase. here's how to do it in your motherboard's BIOS.",
+    "enabled": true
+  },
+  {
+    "title": "Is 32GB of system RAM overkill? | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/diy-builder/memory/is-32gb-of-ram-overkill/",
+    "description": "Just how much system memory do you need in 2023?",
+    "enabled": true
+  },
+  {
+    "title": "How to Use a 12V-2x6 to 8-pin Connection for an AMD Radeon GPU | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/how-to-use-a-12v-2x6-to-8-pin-connection-for-an-amd-radeon-gpu/",
+    "description": "We show you how to safely use a 12V-2x6 to 8-pin cable to power an AMD Radeon GPU",
+    "enabled": true
+  },
+  {
+    "title": "Best PSU for RTX 4070 | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/diy-builder/power-supply-units/what-psu-is-best-for-rtx-4070/",
+    "description": "The Nvidia GeForce RTX 4070 continues to be very popular, so let's find the best PSU for it that CORSAIR has to offer.",
+    "enabled": true
+  },
+  {
+    "title": "B650 vs X670: Which chipset should you choose? | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/gamer/gaming-pcs/b650-vs-X670-which-chipset-should-you-choose/",
+    "description": "Is X670 really that much better than B650? Let's take a look",
+    "enabled": true
+  },
+  {
+    "title": "How to install a clean Windows 11 for gaming | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/gamer/gaming-pcs/how-to-install-a-clean-windows-11-for-gaming/",
+    "description": "The best way to get the perfect Windows 11. If you want to install Windows 11 the easiest way, follow this guide.",
+    "enabled": true
+  },
+  {
+    "title": "Z790 vs B760: Which Chipset Should You Choose? | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/gamer/gaming-pcs/intel-z790-vs-b760-which-should-you-choose/",
+    "description": "Both motherboard chipsets offer different features and expansion options, but which one is right for you? Let's highlight what's important.",
+    "enabled": true
+  },
+  {
+    "title": "What is Thermal Paste? | CORSAIR",
+    "source_type": "web",
+    "location": "https://www.corsair.com/us/en/explorer/glossary/what-is-thermal-paste/",
+    "description": "What is Thermal Paste? | CORSAIR Arabic Bulgarian Croatian Czech Danish Dutch English Estonian Finnish French French (Canada) German Greek Hungarian I",
+    "enabled": true
+  },
+  {
+    "title": "AM4 vs AM5 Explained: Should You Still Build a DDR4 Gaming PC in 2026? - Build Guides - darkFlash",
+    "source_type": "web",
+    "location": "https://www.darkflash.com/article/am4-vs-am5-ddr4-ddr5-gaming-pc-2026",
+    "description": "AM4 vs AM5: AM4 is better for cheaper DDR4 gaming builds, while AM5 is better for newer DDR5 PCs with a longer upgrade path.",
+    "enabled": true
+  },
+  {
+    "title": "AMD's last-gen CPU is still the king of gaming - Digital Trends",
+    "source_type": "web",
+    "location": "https://www.digitaltrends.com/computing/amd-ryzen-7-9700x-vs-ryzen-7-7800x3d/",
+    "description": "AMD's last-gen CPU is still the king of gaming - Digital Trends Skip to main content Menu Digital Trends AI Computing Phones Gaming Entertainment Audi",
+    "enabled": true
+  },
+  {
+    "title": "The best PC builds 2025: budget, gaming, video editing, and more - Digital Trends",
+    "source_type": "web",
+    "location": "https://www.digitaltrends.com/computing/best-pc-builds/",
+    "description": "The best PC builds 2025: budget, gaming, video editing, and more - Digital Trends Skip to main content Menu Digital Trends AI Computing Phones Gaming",
+    "enabled": true
+  },
+  {
+    "title": "Here's everything you need to build a gaming PC in 2025 - Digital Trends",
+    "source_type": "web",
+    "location": "https://www.digitaltrends.com/computing/everything-you-need-to-build-a-gaming-pc/",
+    "description": "Here's everything you need to build a gaming PC in 2025 - Digital Trends Skip to main content Menu Digital Trends AI Computing Phones Gaming Entertain",
+    "enabled": true
+  },
+  {
+    "title": "How to apply and clean off thermal paste - Digital Trends",
+    "source_type": "web",
+    "location": "https://www.digitaltrends.com/computing/how-to-apply-clean-off-thermal-paste/",
+    "description": "How to apply and clean off thermal paste - Digital Trends Skip to main content Menu Digital Trends AI Computing Phones Gaming Entertainment Audio / Vi",
+    "enabled": true
+  },
+  {
+    "title": "SSD buying guide: how to pick the right SSD for your needs in 2024 - Digital Trends",
+    "source_type": "web",
+    "location": "https://www.digitaltrends.com/computing/ssd-buying-guide/",
+    "description": "SSD buying guide: how to pick the right SSD for your needs in 2024 - Digital Trends Skip to main content Menu Digital Trends AI Computing Phones Gamin",
+    "enabled": true
+  },
+  {
+    "title": "What is a PC bottleneck, and how do I avoid one? - Digital Trends",
+    "source_type": "web",
+    "location": "https://www.digitaltrends.com/computing/what-is-a-pc-bottleneck/",
+    "description": "What is a PC bottleneck, and how do I avoid one? - Digital Trends Skip to main content Menu Digital Trends AI Computing Phones Gaming Entertainment Au",
+    "enabled": true
+  },
+  {
+    "title": "16GB of RAM Is No Longer Enough for Gamers",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/16gb-of-ram-is-no-longer-enough-for-gamers/",
+    "description": "Even Chrome can benefit from more than 16GB.",
+    "enabled": true
+  },
+  {
+    "title": "How to Choose a PC Case: 5 Features to Consider",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/719270/how-to-choose-a-pc-case-5-features-to-consider/",
+    "description": "Shopping for a PC case?",
+    "enabled": true
+  },
+  {
+    "title": "Has the Time for 32GB of RAM Finally Come?",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/842137/has-the-time-for-32gb-of-ram-finally-come/",
+    "description": "Too much is never enough.",
+    "enabled": true
+  },
+  {
+    "title": "10 Mistakes Beginners Make When Building PCs",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/882866/beginner-pc-building-mistakes/",
+    "description": "Don't commit the same mistakes everyone makes.",
+    "enabled": true
+  },
+  {
+    "title": "Air Cooling vs. Liquid Cooling: Which One Is Right for You?",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/air-cooling-vs-liquid-cooling/",
+    "description": "Weigh your options before upgrading your CPU cooler.",
+    "enabled": true
+  },
+  {
+    "title": "11 Biggest Buying Mistakes First-Time PC Builders Make",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/biggest-buying-mistakes-first-time-pc-builders-make/",
+    "description": "Measure twice and buy once.",
+    "enabled": true
+  },
+  {
+    "title": "Building a New Ryzen-Based PC? Don’t Overspend on RAM",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/building-a-new-ryzen-based-pc-dont-overspend-on-ram/",
+    "description": "DDR5-6000 for the win.",
+    "enabled": true
+  },
+  {
+    "title": "CPU vs GPU: What Matters More for Gaming",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/cpu-vs-gpu-what-matters-more-for-gaming/",
+    "description": "The ultimate gaming hardware showdown.",
+    "enabled": true
+  },
+  {
+    "title": "How to Tell When Your Gaming PC Needs a CPU Upgrade",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/how-to-tell-when-your-gaming-pc-needs-a-cpu-upgrade/",
+    "description": "Here's how you can tell if your CPU is holding your GPU back.",
+    "enabled": true
+  },
+  {
+    "title": "Don't be me: 5 PC building mistakes you need to avoid",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/mistakes-i-made-in-my-first-pc-that-you-shouldnt-repeat/",
+    "description": "Every failed build is a lesson in disguise.",
+    "enabled": true
+  },
+  {
+    "title": "Not a Gamer? This $250 PC Build Is Everything You Need",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/not-a-gamer-this-250-pc-build-is-everything-you-need/",
+    "description": "This $250 build is perfect for most non-gamers.",
+    "enabled": true
+  },
+  {
+    "title": "Everyone is buying Ryzen, but this overlooked Intel CPU is better",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/this-is-my-favorite-budget-gaming-cpu-and-its-not-the-one-you-think/",
+    "description": "There are some surprising options when it comes to budget CPUs",
+    "enabled": true
+  },
+  {
+    "title": "Want to Build an Everyday Work Desktop? Get a Mini PC Instead",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/want-to-build-an-everyday-work-desktop-get-a-mini-pc-instead/",
+    "description": "Why build a bulky desktop when a mini PC can do the trick?",
+    "enabled": true
+  },
+  {
+    "title": "BIOS updates are no longer optional",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/why-bios-updates-are-no-longer-optional/",
+    "description": "Even if your PC seems to be working fine, you should still update the BIOS.",
+    "enabled": true
+  },
+  {
+    "title": "Stop building 'All-SSD' PCs: Why mechanical drives are still essential",
+    "source_type": "web",
+    "location": "https://www.howtogeek.com/you-should-still-be-buying-hard-drives-in-2026/",
+    "description": "You should still be buying hard drives in 2026",
+    "enabled": true
+  },
+  {
+    "title": "How to Build a Gaming PC — Complete Beginner's Guide | MaxMyBuild",
+    "source_type": "web",
+    "location": "https://www.maxmybuild.com/guides/building-your-pc/how-to-build-a-gaming-pc",
+    "description": "Step-by-step guide to building a gaming PC from scratch. Every component, the tools you need, and first-boot setup — written for first-time builders.",
+    "enabled": true
+  },
+  {
+    "title": "RAM Compatibility — DDR4 vs DDR5, XMP, and Dual Channel | MaxMyBuild",
+    "source_type": "web",
+    "location": "https://www.maxmybuild.com/guides/understanding-pc-parts/ram-compatibility-speed-slots",
+    "description": "Check RAM compatibility before you buy: DDR4 vs DDR5, XMP and EXPO profiles, dual-channel slot configuration, and how much capacity you actually need.",
+    "enabled": true
+  },
+  {
+    "title": "Ultimate Guide To GeForce RTX 5060 & 5060 Ti Graphics Cards | NVIDIA",
+    "source_type": "web",
+    "location": "https://www.nvidia.com/en-us/geforce/news/ultimate-guide-to-5060/",
+    "description": "If you’re looking to upgrade your PC with a new GPU, the GeForce RTX 5060 and GeForce RTX 5060 Ti are great options that support the latest NVIDIA technologies, DLSS 4 with Multi Frame Generation, and AI features.",
+    "enabled": true
+  },
+  {
+    "title": "AMD Ryzen 7 7800X3D CPU review | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/amd-ryzen-7-7800x3d-review-benchmarks-performance/",
+    "description": "The best gaming processor AMD has ever produced.",
+    "enabled": true
+  },
+  {
+    "title": "Best gaming PCs in 2026: We've tested the best current-gen gaming PCs and these are our picks | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/best-gaming-pc/",
+    "description": "Everything you need to know about buying the best prebuilt gaming PC.",
+    "enabled": true
+  },
+  {
+    "title": "The best Mini-ITX PC case in 2026: the top tiny cases I've tested so far | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/best-mini-itx-case/",
+    "description": "Go compact and cute with the best Mini-ITX PC cases.",
+    "enabled": true
+  },
+  {
+    "title": "Nvidia RTX 5070 Founders Edition review | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/hardware/graphics-cards/nvidia-rtx-5070-founders-edition-review/",
+    "description": "The AMD ambush ought to prompt a radical rethink of the green team",
+    "enabled": true
+  },
+  {
+    "title": "How do I apply thermal paste? | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/how-do-i-apply-thermal-paste/",
+    "description": "There are many ways, but only one is the right way.",
+    "enabled": true
+  },
+  {
+    "title": "How much RAM do you really need for gaming? | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/how-much-ram-do-you-really-need-for-gaming/",
+    "description": "Are 16GB or 32GB of RAM worth the cost? Depends what you",
+    "enabled": true
+  },
+  {
+    "title": "I built the best gaming PC I could for under $1,200 using Cyber Monday deals, and now I actually want it | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/i-built-the-best-gaming-pc-i-could-for-under-dollar1200-using-black-friday-deals-and-now-i-actually-want-it/",
+    "description": "Save about $300 building a mid-range powerhouse with the best gaming CPU around.",
+    "enabled": true
+  },
+  {
+    "title": "Best graphics cards in 2026: These are the GPUs worth spending money in right now | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/the-best-graphics-cards/",
+    "description": "I",
+    "enabled": true
+  },
+  {
+    "title": "Will Your CPU Bottleneck Your Graphics Card? | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/will-your-cpu-bottleneck-your-graphics-card/",
+    "description": "Tax refund, graduation gift, bonus from work... you",
+    "enabled": true
+  },
+  {
+    "title": "11 mistakes to avoid when building your gaming PC | PC Gamer",
+    "source_type": "web",
+    "location": "https://www.pcgamer.com/youve-probably-committed-at-least-one-of-the-11-sins-of-pc-building/",
+    "description": "How not to build a gaming PC.",
+    "enabled": true
+  },
+  {
+    "title": "PC bottlenecks: How to know if your CPU or GPU is limiting games | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/1955495/pc-bottlenecks-cpu-or-cpu-limiting-gaming-performance.html",
+    "description": "Current games can push modern computer systems to their limits in many ways. But how do you know if your CPU or graphics card is limited? Here's how.",
+    "enabled": true
+  },
+  {
+    "title": "B760 vs. Z790: Which type of Intel motherboard should you buy? | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/2203134/when-does-a-b760-and-when-does-a-z790-mainboard-make-more-sense.html",
+    "description": "All Intel CPUs with the LGA1700 socket run on B760 and Z790 mainboards, but not every combination makes sense.",
+    "enabled": true
+  },
+  {
+    "title": "Nvidia GeForce RTX 5070 review: A stagnant 'upgrade' but an okay GPU | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/2625579/nvidia-geforce-rtx-5070-review.html",
+    "description": "Nvidia's GeForce RTX 5070 is virtually identical to the RTX 4070 Super it replaces, but with a dash of DLSS 4's Multi-Frame Gen magic.",
+    "enabled": true
+  },
+  {
+    "title": "5 mistakes to avoid when buying a PC case | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/2657617/pc-cases-avoid-these-5-mistakes-when-buying.html",
+    "description": "Essential tips for buying a case: how to avoid common mistakes, what to look out for, and how to find the right PC case.",
+    "enabled": true
+  },
+  {
+    "title": "Why I never use a bottleneck calculator to decide my PC gaming hardware | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/2689285/why-i-never-use-a-bottleneck-calculator-to-decide-my-pc-gaming-hardware.html",
+    "description": "These sketchy apps can lead you astray on your PC parts buying decisions.",
+    "enabled": true
+  },
+  {
+    "title": "The biggest PC builder regrets: 6 fatal mistakes to avoid! | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/2765404/the-biggest-pc-builder-regrets-6-fatal-mistakes-to-avoid.html",
+    "description": "These are the biggest PC builder mistakes that keep reappearing in forums online time and time again.",
+    "enabled": true
+  },
+  {
+    "title": "The best 1440p graphics card for PC gaming | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/3435730/best-1440p-graphics-card.html",
+    "description": "We explain the best graphics cards you can buy for gaming at 1440p resolution.",
+    "enabled": true
+  },
+  {
+    "title": "What to look for in a gaming monitor: Specs that matter | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/393747/what-to-look-for-in-a-gaming-monitor-specs-that-matter.html",
+    "description": "Before you buy a gaming monitor, know which features are most important. Our recommendations will cover the key specs: high dynamic range, refresh rate, adaptive sync, and more.",
+    "enabled": true
+  },
+  {
+    "title": "What type of SSD should you buy? | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/394015/what-type-of-ssd-should-you-buy.html",
+    "description": "A jumble of acronyms like M.2, SATA, NVMe, and NAND can make it hard to pick an SSD. We’ve untangled the process for you.",
+    "enabled": true
+  },
+  {
+    "title": "How to enable XMP to run your RAM at full speed | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/394794/how-to-enable-xmp-to-run-your-ram-at-full-speed.html",
+    "description": "Your high-speed desktop RAM runs slower until you manually activate XMP in your motherboard BIOS. Here's how to do it.",
+    "enabled": true
+  },
+  {
+    "title": "Best PC fan setup: How to optimize your PC case for cooling | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/394965/how-to-set-up-your-pcs-fans-for-maximum-system-cooling.html",
+    "description": "Keep your PC components as cool (and fast) as possible by setting your fans up the right way.",
+    "enabled": true
+  },
+  {
+    "title": "Which PC case should you buy? This guide will help | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/407390/how-to-buy-pc-case.html",
+    "description": "PC cases come in all shapes, sizes, and features—from fully loaded ATX towers to bare-bones small form factors. This guide will help you find the best PC case for your needs.",
+    "enabled": true
+  },
+  {
+    "title": "Best SSDs of 2026: Budget, premium, SATA, NVMe, and more | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/407542/best-ssds.html",
+    "description": "The best solid-state drives can supercharge your PC. Here are our picks for the best SSDs, and what you should know before a purchase.",
+    "enabled": true
+  },
+  {
+    "title": "NVMe SSDs: Everything you need to know about this insanely fast storage | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/432532/everything-you-need-to-know-about-nvme.html",
+    "description": "SATA SSDs are old hat. NVMe is where it's at, with 4X or more throughput and 10X faster seeks. Your next PC should have it, or you should add it to your present one.",
+    "enabled": true
+  },
+  {
+    "title": "How to avoid common PC building mistakes | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/447736/how-to-avoid-common-pc-building-mistakes.html",
+    "description": "Check socket compatibility. Organize the screws and cables. Install this before that. And read the manuals!",
+    "enabled": true
+  },
+  {
+    "title": "How to choose the best PC power supply | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/456490/how-to-pick-the-best-pc-power-supply.html",
+    "description": "Here's everything you need to know about the electric heart beating at your desktop computer's core.",
+    "enabled": true
+  },
+  {
+    "title": "How to Install a CPU Cooler | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/472974/how-to-install-a-cpu-cooler.html",
+    "description": "A properly installed CPU cooler is essential to a stable system. We show you how to install CPU coolers on AMD and Intel processors to maximize cooling performance.",
+    "enabled": true
+  },
+  {
+    "title": "Monitor buying guide: How to choose your next display | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/535837/monitor_buying_guide.html",
+    "description": "Shopping for a new monitor? We break down all the specs that matter, from refresh rate to panel type and beyond.",
+    "enabled": true
+  },
+  {
+    "title": "How to pick the best power supply for gaming | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/539143/how-to-pick-the-best-power-supply-for-gaming.html",
+    "description": "Not sure how to choose a PSU for your DIY gaming PC? We explain what to consider.",
+    "enabled": true
+  },
+  {
+    "title": "Should you splurge on a hyper-fast graphics card? It depends | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/613765/should-you-spend-up-for-a-hyper-fast-graphics-card.html",
+    "description": "With graphics cards today demanding an insane premium, when you can find them at all, you really want to weigh carefully how much GPU you really need. Read on for a full breakdown.",
+    "enabled": true
+  },
+  {
+    "title": "Best gaming monitors 2026: 4K, HDR, best overall, budget, and more | PCWorld",
+    "source_type": "web",
+    "location": "https://www.pcworld.com/article/813301/best-gaming-monitors.html",
+    "description": "Whether you're looking for 4K, HDR, a budget price, or the best overall package, we have gaming monitor picks for you.",
+    "enabled": true
+  },
+  {
+    "title": "9 Solutions If Your PC Turns On But There’s No Display | SalvageData Blog",
+    "source_type": "web",
+    "location": "https://www.salvagedata.com/blog/pc-turns-on-but-no-display",
+    "description": "A comprehensive guide with 9 effective solutions to fix the \"Computer Turns On But No Display\" problem.",
+    "enabled": true
+  },
+  {
+    "title": "10 Fixes for a PC That Turns On but There’s No Display",
+    "source_type": "web",
+    "location": "https://www.securedatarecovery.com/blog/pc-turns-on-but-no-display",
+    "description": "If your computer turns on but there’s no display, checking cables, disconnecting devices, resetting the PC, or reinstalling drivers could fix the problem.",
+    "enabled": true
+  },
+  {
+    "title": "Best mini PCs 2026: Compact power for work & play | TechRadar",
+    "source_type": "web",
+    "location": "https://www.techradar.com/best/mini-pcs",
+    "description": "We tested the best mini computers, thin clients, and NUC boxes to find out which Windows and Apple machines come out top.",
+    "enabled": true
+  },
+  {
+    "title": "The best DDR5 RAM in 2026: our picks for high-performance memory | TechRadar",
+    "source_type": "web",
+    "location": "https://www.techradar.com/computing/best-ddr5-ram",
+    "description": "I",
+    "enabled": true
+  },
+  {
+    "title": "The best gaming PC in 2026 | TechRadar",
+    "source_type": "web",
+    "location": "https://www.techradar.com/computing/gaming-pcs/best-gaming-pc",
+    "description": "Whether you",
+    "enabled": true
+  },
+  {
+    "title": "How to choose a graphics card | TechRadar",
+    "source_type": "web",
+    "location": "https://www.techradar.com/computing/gpu/how-to-choose-a-graphics-card",
+    "description": "I",
+    "enabled": true
+  },
+  {
+    "title": "Nvidia GeForce RTX 5070 review: not what anyone was hoping for | TechRadar",
+    "source_type": "web",
+    "location": "https://www.techradar.com/computing/gpu/nvidia-geforce-rtx-5070",
+    "description": "The Nvidia GeForce RTX 5070 is an overall disappointment, with the small consolation of Multi Frame Generation to soften the sting.",
+    "enabled": true
+  },
+  {
+    "title": "How to install a CPU cooler: Keeping your processor chill | TechRadar",
+    "source_type": "web",
+    "location": "https://www.techradar.com/how-to/how-to-install-a-cpu-cooler-keeping-your-processor-chill",
+    "description": "Stay at full speed for longer",
+    "enabled": true
+  },
+  {
+    "title": "The best graphics card in 2026: these are our expert top GPU picks | TechRadar",
+    "source_type": "web",
+    "location": "https://www.techradar.com/news/computing-components/graphics-cards/best-graphics-cards-1291458",
+    "description": "Finding the best graphics card for your rig can be tough, but I have hundreds of hours of test data to help you find your next GPU.",
+    "enabled": true
+  },
+  {
+    "title": "Best PC builds for gaming 2026: From $900 budget rigs to $4,000+ dream machines | Tom's Hardware",
+    "source_type": "web",
+    "location": "https://www.tomshardware.com/best-picks/best-pc-builds-gaming",
+    "description": "We recommend the best PC builds for every price point.",
+    "enabled": true
+  },
+  {
+    "title": "AMD Ryzen 7 7800X3D Review: New Gaming Champ Beats Pricier CPUs | Tom's Hardware",
+    "source_type": "web",
+    "location": "https://www.tomshardware.com/reviews/amd-ryzen-7-7800x3d-cpu-review",
+    "description": "Sub-$450 CPU is even faster for gaming than Ryzen 9 7950X3D.",
+    "enabled": true
+  },
+  {
+    "title": "Best Graphics Cards for Gaming in 2026 | Tom's Hardware",
+    "source_type": "web",
+    "location": "https://www.tomshardware.com/reviews/best-gpus,4380.html",
+    "description": "Here are the best graphics cards for gaming, for every monitor resolution and budget.",
+    "enabled": true
+  },
+  {
+    "title": "How to Build a Gaming PC: A Beginner's Guide | Xidax",
+    "source_type": "web",
+    "location": "https://www.xidax.com/blog/post/build-your-own-gaming-pc-a-beginners-guide",
+    "description": "Learn the core parts, the step by step process and the mistakes to avoid when you put together your first gaming PC. Or configure a Xidax PC.",
+    "enabled": true
+  }
+]

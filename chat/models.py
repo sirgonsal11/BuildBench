@@ -8,6 +8,11 @@ class KnowledgeSource(models.Model):
     source_type = models.CharField(max_length=50, default='web')
     location = models.CharField(max_length=1000)
     uploaded_file = models.FileField(upload_to="knowledge_sources/", blank=True)
+    description = models.CharField(
+        max_length=300,
+        blank=True,
+        help_text='One line shown to users on the topics page: what questions this source can answer.',
+    )
     configuration = models.JSONField(default=dict, blank=True)
     enabled = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)

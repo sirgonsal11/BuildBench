@@ -10,9 +10,11 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_base
 from .models import KnowledgeSource
-from .services import generate_reply
+from .services import GeminiError, generate_reply
 
 MAX_MESSAGE_LENGTH = 2000
+MAX_HISTORY_CHARS = 200_000
+RETRIEVAL_LIMIT = 5  # dataset chunks passed to the model per question
 
 SUGGESTIONS = [
     'What GPU fits a $1,200 build for 1440p gaming?',
@@ -22,9 +24,44 @@ SUGGESTIONS = [
 ]
 
 
+def _clean_history(raw):
+    """Validate client-supplied turns; return a clean list, or None if malformed.
+
+    The oldest turns are dropped if the history exceeds MAX_HISTORY_CHARS, and
+    leading assistant turns are dropped so the conversation sent to Gemini
+    always starts with a user turn.
+    """
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        return None
+    turns = []
+    for turn in raw:
+        if (
+            not isinstance(turn, dict)
+            or turn.get('role') not in ('user', 'assistant')
+            or not isinstance(turn.get('content'), str)
+        ):
+            return None
+        turns.append({'role': turn['role'], 'content': turn['content']})
+    total = sum(len(t['content']) for t in turns)
+    while turns and (total > MAX_HISTORY_CHARS or turns[0]['role'] == 'assistant'):
+        total -= len(turns.pop(0)['content'])
+    return turns
+
+
 @require_GET
 def index(request):
-    return render(request, 'chat/index.html', {'suggestions': SUGGESTIONS})
+    return render(
+        request,
+        'chat/index.html',
+        {'suggestions': SUGGESTIONS, 'topics': knowledge_base.list_topics()},
+    )
+
+
+@require_GET
+def topics(request):
+    return render(request, 'chat/topics.html', {'topics': knowledge_base.list_topics()})
 
 
 @require_POST
@@ -45,7 +82,20 @@ def send_message(request):
             status=400,
         )
 
-    return JsonResponse(generate_reply(message, payload.get('history')))
+    history = _clean_history(payload.get('history'))
+    if history is None:
+        return JsonResponse({'error': 'history must be a list of {role, content} turns.'}, status=400)
+
+    # Search with the last earlier question too, so a follow-up like "what about
+    # the 4080?" still finds relevant chunks.
+    previous = next((t['content'] for t in reversed(history) if t['role'] == 'user'), '')
+    chunks = knowledge_base.retrieve(f'{previous} {message}'.strip(), limit=RETRIEVAL_LIMIT)
+
+    try:
+        result = generate_reply(message, history, chunks)
+    except GeminiError as exc:
+        return JsonResponse({'error': str(exc)}, status=exc.status)
+    return JsonResponse(result)
 
 
 @staff_member_required
@@ -77,11 +127,20 @@ def knowledge_base_reload(request):
     except knowledge_base.KnowledgeBaseError as exc:
         messages.error(request, f'Knowledge-base reload failed: {exc}')
     else:
+        skipped = result.get('skipped', [])
+        loaded = result['source_count'] - len(skipped)
         messages.success(
             request,
-            f'Reloaded {result["chunk_count"]} chunks from '
+            f'Reloaded {result["chunk_count"]} chunks from {loaded} of '
             f'{result["source_count"]} enabled sources.',
         )
+        if skipped:
+            messages.warning(
+                request,
+                f'Partial reload: skipped {len(skipped)} source(s) that could not be loaded: '
+                + '; '.join(item['title'] for item in skipped[:10])
+                + ('...' if len(skipped) > 10 else ''),
+            )
     return redirect('chat:knowledge_base_dashboard')
 
 
