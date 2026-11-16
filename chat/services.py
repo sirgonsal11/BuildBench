@@ -90,6 +90,16 @@ def _error_message(body):
         return None
 
 
+def _timeout_error():
+    """Gemini answered too slowly; this is not a network problem on our side."""
+    return GeminiError(
+        f'Gemini took longer than {REQUEST_TIMEOUT_SECONDS} seconds to answer, so the request '
+        f'was stopped. The model ({settings.GEMINI_MODEL}) is probably overloaded. Try again, '
+        'or set GEMINI_MODEL to a faster model such as gemini-3.1-flash-lite.',
+        status=504,
+    )
+
+
 def gemini_url():
     return GEMINI_URL_TEMPLATE.format(model=urllib.parse.quote(settings.GEMINI_MODEL, safe=''))
 
@@ -157,8 +167,19 @@ def generate_reply(message, history=(), chunks=()):
                 'Gemini rejected the API key. ' + (detail or 'Check GEMINI_API_KEY.'),
                 status=502,
             ) from exc
+        if exc.code == 503:
+            raise GeminiError(
+                f'Gemini is overloaded right now ({settings.GEMINI_MODEL}). Try again in a '
+                'minute, or set GEMINI_MODEL to a less busy model.',
+                status=503,
+            ) from exc
         raise GeminiError(detail or f'Gemini returned HTTP {exc.code}.') from exc
-    except (urllib.error.URLError, socket.timeout, TimeoutError) as exc:
+    except (socket.timeout, TimeoutError) as exc:
+        raise _timeout_error() from exc
+    except urllib.error.URLError as exc:
+        # A timeout while connecting arrives wrapped in a URLError.
+        if isinstance(exc.reason, (socket.timeout, TimeoutError)):
+            raise _timeout_error() from exc
         raise GeminiError('Could not reach Gemini. Check your connection and try again.') from exc
     except ValueError as exc:
         raise GeminiError('Gemini returned a response that could not be read.') from exc

@@ -262,6 +262,36 @@ class SendMessageTests(TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertIn('Could not reach Gemini', response.json()['error'])
 
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='slow-model')
+    @patch('chat.services.urllib.request.urlopen')
+    def test_slow_gemini_is_reported_as_a_timeout_not_a_connection_problem(self, urlopen_mock):
+        import socket
+
+        for error in (
+            TimeoutError('The read operation timed out'),
+            socket.timeout('timed out'),
+            urllib.error.URLError(TimeoutError('connect timed out')),
+        ):
+            with self.subTest(error=error):
+                urlopen_mock.side_effect = error
+                response = self.post(json.dumps({'message': 'hi'}))
+                self.assertEqual(response.status_code, 504)
+                message = response.json()['error']
+                self.assertIn('took longer than 30 seconds', message)
+                self.assertIn('slow-model', message)
+                self.assertNotIn('connection', message)
+
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='busy-model')
+    @patch('chat.services.urllib.request.urlopen')
+    def test_overloaded_gemini_says_so(self, urlopen_mock):
+        urlopen_mock.side_effect = urllib.error.HTTPError(
+            gemini_url(), 503, 'Service Unavailable', {},
+            io.BytesIO(b'{"error": {"message": "This model is currently experiencing high demand."}}'),
+        )
+        response = self.post(json.dumps({'message': 'hi'}))
+        self.assertEqual(response.status_code, 503)
+        self.assertIn('Gemini is overloaded right now (busy-model)', response.json()['error'])
+
     def test_rejects_empty_message(self):
         response = self.post(json.dumps({'message': '   '}))
         self.assertEqual(response.status_code, 400)
