@@ -4,1039 +4,176 @@
       "id": "tf-001",
       "type": "true_false",
       "question": "A standard ATX motherboard fits in a case that supports the ATX form factor.",
-      "answer": true
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/ATX"
     },
     {
       "id": "tf-002",
       "type": "true_false",
-      "question": "A desktop CPU designed for the AM5 socket can be installed in an LGA1700 motherboard.",
-      "answer": false
+      "question": "A case that supports ATX motherboards typically also supports Micro-ATX and Mini-ITX motherboards.",
+      "answer": true,
+      "source": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need"
     },
     {
       "id": "tf-003",
       "type": "true_false",
-      "question": "A case that supports ATX motherboards typically also supports Micro-ATX and Mini-ITX motherboards.",
-      "answer": true
+      "question": "A full-size ATX motherboard can be installed in a case that only supports Mini-ITX motherboards.",
+      "answer": false,
+      "source": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need"
     },
     {
       "id": "tf-004",
       "type": "true_false",
-      "question": "A full-size ATX motherboard can be installed in a case that only supports Mini-ITX motherboards.",
-      "answer": false
+      "question": "DDR4 memory modules can be installed in DDR5 memory slots.",
+      "answer": false,
+      "source": "https://en.wikipedia.org/wiki/DDR5_SDRAM"
     },
     {
       "id": "tf-005",
       "type": "true_false",
-      "question": "DDR4 memory modules can be installed in DDR5 memory slots.",
-      "answer": false
+      "question": "AM5 motherboards support DDR4 memory.",
+      "answer": false,
+      "source": "https://edgeup.asus.com/2026/how-the-latest-am5-motherboards-offer-upgraded-memory-performance/"
     },
     {
       "id": "tf-006",
       "type": "true_false",
-      "question": "Standard desktop DDR4 and DDR5 DIMMs both have 288 pins.",
-      "answer": true
+      "question": "Intel LGA1700 CPUs have the contact pins on the CPU itself rather than on the motherboard socket.",
+      "answer": false,
+      "source": "https://www.pcworld.com/article/2203134/when-does-a-b760-and-when-does-a-z790-mainboard-make-more-sense.html"
     },
     {
       "id": "tf-007",
       "type": "true_false",
-      "question": "Laptop SO-DIMM memory modules are the same physical size as desktop DIMMs.",
-      "answer": false
+      "question": "AMD AM4 CPUs have their contact pins on the CPU itself.",
+      "answer": true,
+      "source": "https://www.tomshardware.com/reviews/amd-ryzen-7-7800x3d-cpu-review"
     },
     {
       "id": "tf-008",
       "type": "true_false",
-      "question": "The AM4 socket supports DDR5 memory.",
-      "answer": false
+      "question": "Some LGA1700 motherboards use DDR4 memory while other LGA1700 motherboards use DDR5 memory.",
+      "answer": true,
+      "source": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/"
     },
     {
       "id": "tf-009",
       "type": "true_false",
-      "question": "AM5 motherboards support DDR4 memory.",
-      "answer": false
+      "question": "Simultaneous multithreading (such as Intel Hyper-Threading) lets a single CPU core handle two threads.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/Intel_Core"
     },
     {
       "id": "tf-010",
       "type": "true_false",
-      "question": "Intel LGA1700 CPUs have the contact pins on the CPU itself rather than on the motherboard socket.",
-      "answer": false
+      "question": "Intel 12th Gen Core desktop processors (Alder Lake) use a hybrid design with both Performance cores and Efficient cores.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/Intel_Core"
     },
     {
       "id": "tf-011",
       "type": "true_false",
-      "question": "The AM5 socket uses an LGA design, with the contact pins located on the motherboard socket.",
-      "answer": true
+      "question": "A DDR5-6000 memory kit automatically runs at 6000 MT/s by default without enabling XMP or EXPO in the BIOS.",
+      "answer": false,
+      "source": "https://www.asus.com/us/support/faq/1042256/"
     },
     {
       "id": "tf-012",
       "type": "true_false",
-      "question": "AMD AM4 CPUs have their contact pins on the CPU itself.",
-      "answer": true
+      "question": "A traditional hard disk drive (HDD) contains moving parts.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/Hard_disk_drive"
     },
     {
       "id": "tf-013",
       "type": "true_false",
-      "question": "An LGA1200 CPU can be installed in an LGA1700 motherboard.",
-      "answer": false
+      "question": "A PCIe 4.0 graphics card can work in a PCIe 3.0 x16 slot, running at PCIe 3.0 speeds.",
+      "answer": true,
+      "source": "https://www.pcgamer.com/will-your-cpu-bottleneck-your-graphics-card/"
     },
     {
       "id": "tf-014",
       "type": "true_false",
-      "question": "Some LGA1700 motherboards use DDR4 memory while other LGA1700 motherboards use DDR5 memory.",
-      "answer": true
+      "question": "A power supply's wattage rating indicates the maximum power it can deliver to the components.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/Power_supply_unit_(computer)"
     },
     {
       "id": "tf-015",
       "type": "true_false",
-      "question": "Intel desktop CPUs with a K suffix have an unlocked multiplier for overclocking.",
-      "answer": true
+      "question": "Integrated graphics use system RAM rather than dedicated video memory.",
+      "answer": true,
+      "source": "https://www.corsair.com/us/en/explorer/diy-builder/memory/is-32gb-of-ram-overkill/"
     },
     {
       "id": "tf-016",
       "type": "true_false",
-      "question": "Intel desktop CPUs with an F suffix do not include integrated graphics.",
-      "answer": true
+      "question": "NVIDIA GeForce graphics cards are manufactured by AMD.",
+      "answer": false,
+      "source": "https://www.nvidia.com/en-us/geforce/news/ultimate-guide-to-5060/"
     },
     {
       "id": "tf-017",
       "type": "true_false",
-      "question": "Ryzen desktop processors with a G suffix, such as the Ryzen 5 5600G, include integrated graphics.",
-      "answer": true
+      "question": "Liquid metal thermal compound that contains gallium is safe to use on aluminum cooler surfaces.",
+      "answer": false,
+      "source": "https://nzxt.com/blogs/news/air-cooler-vs-aio-liquid-cooler"
     },
     {
       "id": "tf-018",
       "type": "true_false",
-      "question": "Simultaneous multithreading (such as Intel Hyper-Threading) lets a single CPU core handle two threads.",
-      "answer": true
+      "question": "An all-in-one (AIO) liquid cooler uses a pump and a radiator.",
+      "answer": true,
+      "source": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/"
     },
     {
       "id": "tf-019",
       "type": "true_false",
-      "question": "Intel 12th Gen Core desktop processors (Alder Lake) use a hybrid design with both Performance cores and Efficient cores.",
-      "answer": true
+      "question": "Every tall tower air cooler fits in every ATX mid-tower case.",
+      "answer": false,
+      "source": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need"
     },
     {
       "id": "tf-020",
       "type": "true_false",
-      "question": "The AMD B550 chipset supports CPU overclocking.",
-      "answer": true
+      "question": "The CPU should be installed in its socket before a heavy air cooler is mounted.",
+      "answer": true,
+      "source": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/"
     },
     {
       "id": "tf-021",
       "type": "true_false",
-      "question": "XMP is a memory profile technology developed by Intel.",
-      "answer": true
+      "question": "DDR5 memory modules can be installed in DDR4 memory slots.",
+      "answer": false,
+      "source": "https://en.wikipedia.org/wiki/DDR5_SDRAM"
     },
     {
       "id": "tf-022",
       "type": "true_false",
-      "question": "A DDR5-6000 memory kit automatically runs at 6000 MT/s by default without enabling XMP or EXPO in the BIOS.",
-      "answer": false
+      "question": "NVMe SSDs communicate with the system over the SATA interface.",
+      "answer": false,
+      "source": "https://www.pcworld.com/article/407542/best-ssds.html"
     },
     {
       "id": "tf-023",
       "type": "true_false",
-      "question": "A DDR5-6000 rating means the memory has a data rate of 6000 MT/s.",
-      "answer": true
+      "question": "An all-in-one (AIO) liquid cooler has no pump.",
+      "answer": false,
+      "source": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/"
     },
     {
       "id": "tf-024",
       "type": "true_false",
-      "question": "At the same memory frequency, a lower CAS latency means lower latency timings.",
-      "answer": true
+      "question": "A traditional hard disk drive (HDD) has no moving parts.",
+      "answer": false,
+      "source": "https://en.wikipedia.org/wiki/Hard_disk_drive"
     },
     {
       "id": "tf-025",
       "type": "true_false",
-      "question": "Error-correcting (ECC) memory is supported on every consumer desktop motherboard.",
-      "answer": false
-    },
-    {
-      "id": "tf-026",
-      "type": "true_false",
-      "question": "Motherboard manuals typically specify which DIMM slots to populate first so that dual-channel operation is used.",
-      "answer": true
-    },
-    {
-      "id": "tf-027",
-      "type": "true_false",
-      "question": "RAM is volatile memory, meaning it loses its contents when power is removed.",
-      "answer": true
-    },
-    {
-      "id": "tf-028",
-      "type": "true_false",
-      "question": "An SSD is volatile storage that loses its data when the computer is powered off.",
-      "answer": false
-    },
-    {
-      "id": "tf-029",
-      "type": "true_false",
-      "question": "Every M.2 slot on every motherboard supports NVMe SSDs.",
-      "answer": false
-    },
-    {
-      "id": "tf-030",
-      "type": "true_false",
-      "question": "Most M.2 NVMe SSDs use an M key connector.",
-      "answer": true
-    },
-    {
-      "id": "tf-031",
-      "type": "true_false",
-      "question": "An M.2 2280 SSD is 22 mm wide and 80 mm long.",
-      "answer": true
-    },
-    {
-      "id": "tf-032",
-      "type": "true_false",
-      "question": "An M.2 22110 SSD is 110 mm long.",
-      "answer": true
-    },
-    {
-      "id": "tf-033",
-      "type": "true_false",
-      "question": "A 2.5-inch SATA SSD needs both a SATA data connection and a SATA power connection.",
-      "answer": true
-    },
-    {
-      "id": "tf-034",
-      "type": "true_false",
-      "question": "SATA III has a maximum theoretical interface speed of 6 Gbps.",
-      "answer": true
-    },
-    {
-      "id": "tf-035",
-      "type": "true_false",
-      "question": "A PCIe 4.0 NVMe SSD can reach sequential speeds higher than the SATA III interface limit.",
-      "answer": true
-    },
-    {
-      "id": "tf-036",
-      "type": "true_false",
-      "question": "A traditional hard disk drive (HDD) contains moving parts.",
-      "answer": true
-    },
-    {
-      "id": "tf-037",
-      "type": "true_false",
-      "question": "A solid-state drive (SSD) contains spinning platters.",
-      "answer": false
-    },
-    {
-      "id": "tf-038",
-      "type": "true_false",
-      "question": "RAID 0 provides redundancy so that data survives the failure of one drive.",
-      "answer": false
-    },
-    {
-      "id": "tf-039",
-      "type": "true_false",
-      "question": "RAID 1 mirrors data across two drives.",
-      "answer": true
-    },
-    {
-      "id": "tf-040",
-      "type": "true_false",
-      "question": "A drive marketed as 1 TB (decimal) is typically shown by Windows as roughly 931 GB.",
-      "answer": true
-    },
-    {
-      "id": "tf-041",
-      "type": "true_false",
-      "question": "NVMe SSDs communicate with the system over the PCIe interface.",
-      "answer": true
-    },
-    {
-      "id": "tf-042",
-      "type": "true_false",
-      "question": "A 2.5-inch SSD can be mounted in a 3.5-inch drive bay using an adapter bracket.",
-      "answer": true
-    },
-    {
-      "id": "tf-043",
-      "type": "true_false",
-      "question": "A PCIe 4.0 graphics card can work in a PCIe 3.0 x16 slot, running at PCIe 3.0 speeds.",
-      "answer": true
-    },
-    {
-      "id": "tf-044",
-      "type": "true_false",
-      "question": "PCIe 5.0 offers double the per-lane bandwidth of PCIe 4.0.",
-      "answer": true
-    },
-    {
-      "id": "tf-045",
-      "type": "true_false",
-      "question": "A PCIe x16 slot uses 16 PCIe lanes.",
-      "answer": true
-    },
-    {
-      "id": "tf-046",
-      "type": "true_false",
-      "question": "A PCIe x16 slot can supply up to 75 W to a graphics card.",
-      "answer": true
-    },
-    {
-      "id": "tf-047",
-      "type": "true_false",
-      "question": "A 6-pin PCIe power connector is rated to supply 75 W.",
-      "answer": true
-    },
-    {
-      "id": "tf-048",
-      "type": "true_false",
-      "question": "An 8-pin PCIe power connector is rated to supply 150 W.",
-      "answer": true
-    },
-    {
-      "id": "tf-049",
-      "type": "true_false",
-      "question": "The 12VHPWR connector is rated for up to 600 W.",
-      "answer": true
-    },
-    {
-      "id": "tf-050",
-      "type": "true_false",
-      "question": "The 8-pin EPS CPU power cable and the 8-pin PCIe GPU power cable are interchangeable and can be freely swapped.",
-      "answer": false
-    },
-    {
-      "id": "tf-051",
-      "type": "true_false",
-      "question": "The 24-pin ATX power connector supplies power to the motherboard.",
-      "answer": true
-    },
-    {
-      "id": "tf-052",
-      "type": "true_false",
-      "question": "SATA power connectors provide 3.3 V, 5 V, and 12 V.",
-      "answer": true
-    },
-    {
-      "id": "tf-053",
-      "type": "true_false",
-      "question": "A 4-pin Molex power connector provides 5 V and 12 V.",
-      "answer": true
-    },
-    {
-      "id": "tf-054",
-      "type": "true_false",
-      "question": "A power supply's wattage rating indicates the maximum power it can deliver to the components.",
-      "answer": true
-    },
-    {
-      "id": "tf-055",
-      "type": "true_false",
-      "question": "A 1500 W power supply makes the PC draw 1500 W of power continuously.",
-      "answer": false
-    },
-    {
-      "id": "tf-056",
-      "type": "true_false",
-      "question": "The 80 PLUS certification rates a power supply's energy efficiency.",
-      "answer": true
-    },
-    {
-      "id": "tf-057",
-      "type": "true_false",
-      "question": "An 80 PLUS Titanium power supply is more efficient than an 80 PLUS Bronze power supply.",
-      "answer": true
-    },
-    {
-      "id": "tf-058",
-      "type": "true_false",
-      "question": "An 80 PLUS Gold certification guarantees that a power supply uses high-quality components and has complete protections.",
-      "answer": false
-    },
-    {
-      "id": "tf-059",
-      "type": "true_false",
-      "question": "A fully modular power supply has detachable cables.",
-      "answer": true
-    },
-    {
-      "id": "tf-060",
-      "type": "true_false",
-      "question": "ATX 3.0 power supplies include native support for the 12VHPWR connector.",
-      "answer": true
-    },
-    {
-      "id": "tf-061",
-      "type": "true_false",
-      "question": "A standard ATX power supply fits in a case that only supports SFX power supplies.",
-      "answer": false
-    },
-    {
-      "id": "tf-062",
-      "type": "true_false",
-      "question": "SFX power supplies are physically smaller than standard ATX power supplies.",
-      "answer": true
-    },
-    {
-      "id": "tf-063",
-      "type": "true_false",
-      "question": "A CPU's TDP rating is not necessarily equal to the maximum power the CPU can draw.",
-      "answer": true
-    },
-    {
-      "id": "tf-064",
-      "type": "true_false",
-      "question": "DisplayPort can carry audio as well as video.",
-      "answer": true
-    },
-    {
-      "id": "tf-065",
-      "type": "true_false",
-      "question": "HDMI can carry audio as well as video.",
-      "answer": true
-    },
-    {
-      "id": "tf-066",
-      "type": "true_false",
-      "question": "VGA is an analog video connection.",
-      "answer": true
-    },
-    {
-      "id": "tf-067",
-      "type": "true_false",
-      "question": "When a discrete GPU is installed, the monitor should normally be plugged into the GPU's outputs rather than the motherboard's video outputs.",
-      "answer": true
-    },
-    {
-      "id": "tf-068",
-      "type": "true_false",
-      "question": "Integrated graphics use system RAM rather than dedicated video memory.",
-      "answer": true
-    },
-    {
-      "id": "tf-069",
-      "type": "true_false",
-      "question": "A discrete graphics card has its own dedicated video memory (VRAM).",
-      "answer": true
-    },
-    {
-      "id": "tf-070",
-      "type": "true_false",
-      "question": "A PC with a CPU that has integrated graphics can display video without a discrete GPU, provided the motherboard has video outputs.",
-      "answer": true
-    },
-    {
-      "id": "tf-071",
-      "type": "true_false",
-      "question": "G-Sync is AMD's adaptive sync technology.",
-      "answer": false
-    },
-    {
-      "id": "tf-072",
-      "type": "true_false",
-      "question": "FreeSync is AMD's adaptive sync technology.",
-      "answer": true
-    },
-    {
-      "id": "tf-073",
-      "type": "true_false",
-      "question": "1440p resolution is 2560 x 1440 pixels.",
-      "answer": true
-    },
-    {
-      "id": "tf-074",
-      "type": "true_false",
-      "question": "4K UHD resolution is 3840 x 2160 pixels.",
-      "answer": true
-    },
-    {
-      "id": "tf-075",
-      "type": "true_false",
-      "question": "1080p resolution is 1920 x 1080 pixels.",
-      "answer": true
-    },
-    {
-      "id": "tf-076",
-      "type": "true_false",
-      "question": "AMD Radeon is a graphics card brand made by AMD.",
-      "answer": true
-    },
-    {
-      "id": "tf-077",
-      "type": "true_false",
-      "question": "NVIDIA GeForce graphics cards are manufactured by AMD.",
-      "answer": false
-    },
-    {
-      "id": "tf-078",
-      "type": "true_false",
-      "question": "Intel makes the AMD Ryzen line of processors.",
-      "answer": false
-    },
-    {
-      "id": "tf-079",
-      "type": "true_false",
-      "question": "Thermal paste is applied between the CPU's heat spreader and the cooler's base plate to improve heat transfer.",
-      "answer": true
-    },
-    {
-      "id": "tf-080",
-      "type": "true_false",
-      "question": "Thermal paste should be applied directly onto the CPU socket pins.",
-      "answer": false
-    },
-    {
-      "id": "tf-081",
-      "type": "true_false",
-      "question": "Liquid metal thermal compound is electrically conductive.",
-      "answer": true
-    },
-    {
-      "id": "tf-082",
-      "type": "true_false",
-      "question": "Liquid metal thermal compound that contains gallium is safe to use on aluminum cooler surfaces.",
-      "answer": false
-    },
-    {
-      "id": "tf-083",
-      "type": "true_false",
-      "question": "The protective plastic film on a new cooler's cold plate should be removed before installation.",
-      "answer": true
-    },
-    {
-      "id": "tf-084",
-      "type": "true_false",
-      "question": "An all-in-one (AIO) liquid cooler uses a pump and a radiator.",
-      "answer": true
-    },
-    {
-      "id": "tf-085",
-      "type": "true_false",
-      "question": "A 4-pin fan header supports PWM fan speed control.",
-      "answer": true
-    },
-    {
-      "id": "tf-086",
-      "type": "true_false",
-      "question": "Thermal throttling reduces a CPU's clock speed to lower its temperature.",
-      "answer": true
-    },
-    {
-      "id": "tf-087",
-      "type": "true_false",
-      "question": "A case with positive air pressure has more intake airflow than exhaust airflow.",
-      "answer": true
-    },
-    {
-      "id": "tf-088",
-      "type": "true_false",
-      "question": "A mesh front panel generally allows better airflow than a solid front panel.",
-      "answer": true
-    },
-    {
-      "id": "tf-089",
-      "type": "true_false",
-      "question": "Every tall tower air cooler fits in every ATX mid-tower case.",
-      "answer": false
-    },
-    {
-      "id": "tf-090",
-      "type": "true_false",
-      "question": "Plugging a 5V addressable RGB device into a 12V RGB header can damage the LEDs.",
-      "answer": true
-    },
-    {
-      "id": "tf-091",
-      "type": "true_false",
-      "question": "Overclocking a CPU generally increases its heat output.",
-      "answer": true
-    },
-    {
-      "id": "tf-092",
-      "type": "true_false",
-      "question": "Standoffs are used to mount a motherboard to the case's motherboard tray.",
-      "answer": true
-    },
-    {
-      "id": "tf-093",
-      "type": "true_false",
-      "question": "A motherboard should be screwed directly onto the bare case tray without standoffs.",
-      "answer": false
-    },
-    {
-      "id": "tf-094",
-      "type": "true_false",
-      "question": "Most motherboards use a CR2032 coin cell as the CMOS battery.",
-      "answer": true
-    },
-    {
-      "id": "tf-095",
-      "type": "true_false",
-      "question": "Clearing the CMOS resets BIOS settings to their defaults.",
-      "answer": true
-    },
-    {
-      "id": "tf-096",
-      "type": "true_false",
-      "question": "Windows 11's official system requirements include TPM 2.0.",
-      "answer": true
-    },
-    {
-      "id": "tf-097",
-      "type": "true_false",
-      "question": "An optical drive is required to install Windows.",
-      "answer": false
-    },
-    {
-      "id": "tf-098",
-      "type": "true_false",
-      "question": "A PC can enter the BIOS/UEFI setup screen without any storage drive installed.",
-      "answer": true
-    },
-    {
-      "id": "tf-099",
-      "type": "true_false",
-      "question": "Touching bare grounded metal before handling components helps discharge static electricity.",
-      "answer": true
-    },
-    {
-      "id": "tf-100",
-      "type": "true_false",
-      "question": "Building a PC on a carpeted floor is recommended to protect components from static.",
-      "answer": false
-    },
-    {
-      "id": "tf-101",
-      "type": "true_false",
-      "question": "The CPU should be installed in its socket before a heavy air cooler is mounted.",
-      "answer": true
-    },
-    {
-      "id": "tf-102",
-      "type": "true_false",
-      "question": "A Mini-ITX motherboard measures 170 mm by 170 mm.",
-      "answer": true
-    },
-    {
-      "id": "tf-103",
-      "type": "true_false",
-      "question": "A standard ATX motherboard measures approximately 305 mm by 244 mm.",
-      "answer": true
-    },
-    {
-      "id": "tf-104",
-      "type": "true_false",
-      "question": "A Micro-ATX motherboard measures approximately 244 mm by 244 mm.",
-      "answer": true
-    },
-    {
-      "id": "tf-105",
-      "type": "true_false",
-      "question": "A standard Mini-ITX motherboard has a single PCIe expansion slot.",
-      "answer": true
-    },
-    {
-      "id": "tf-106",
-      "type": "true_false",
-      "question": "A Micro-ATX motherboard is physically larger than a standard ATX motherboard.",
-      "answer": false
-    },
-    {
-      "id": "tf-107",
-      "type": "true_false",
-      "question": "The standard internal USB 3.0 motherboard header has 19 pins.",
-      "answer": true
-    },
-    {
-      "id": "tf-108",
-      "type": "true_false",
-      "question": "The USB Type-C connector shape by itself guarantees a data speed of 40 Gbps.",
-      "answer": false
-    },
-    {
-      "id": "tf-109",
-      "type": "true_false",
-      "question": "USB 2.0 has a maximum signaling rate of 480 Mbps.",
-      "answer": true
-    },
-    {
-      "id": "tf-110",
-      "type": "true_false",
-      "question": "USB 3.2 Gen 1 has a maximum signaling rate of 5 Gbps.",
-      "answer": true
-    },
-    {
-      "id": "tf-111",
-      "type": "true_false",
-      "question": "USB 3.2 Gen 2 has a maximum signaling rate of 10 Gbps.",
-      "answer": true
-    },
-    {
-      "id": "tf-112",
-      "type": "true_false",
-      "question": "Thunderbolt 3 supports up to 40 Gbps of bandwidth.",
-      "answer": true
-    },
-    {
-      "id": "tf-113",
-      "type": "true_false",
-      "question": "Cat5e Ethernet cable can support Gigabit Ethernet.",
-      "answer": true
-    },
-    {
-      "id": "tf-114",
-      "type": "true_false",
-      "question": "Wi-Fi 6E adds support for the 6 GHz band.",
-      "answer": true
-    },
-    {
-      "id": "tf-115",
-      "type": "true_false",
-      "question": "NVMe stands for Non-Volatile Memory Express.",
-      "answer": true
-    },
-    {
-      "id": "tf-116",
-      "type": "true_false",
-      "question": "DDR5 memory modules can be installed in DDR4 memory slots.",
-      "answer": false
-    },
-    {
-      "id": "tf-117",
-      "type": "true_false",
-      "question": "The AM5 socket is a PGA design with the contact pins on the CPU.",
-      "answer": false
-    },
-    {
-      "id": "tf-118",
-      "type": "true_false",
-      "question": "Intel desktop CPUs with a K suffix have a locked multiplier.",
-      "answer": false
-    },
-    {
-      "id": "tf-119",
-      "type": "true_false",
-      "question": "The Ryzen 5 5600G does not include integrated graphics.",
-      "answer": false
-    },
-    {
-      "id": "tf-120",
-      "type": "true_false",
-      "question": "Hyper-Threading doubles the number of physical cores in a CPU.",
-      "answer": false
-    },
-    {
-      "id": "tf-121",
-      "type": "true_false",
-      "question": "XMP is a memory profile technology developed by AMD.",
-      "answer": false
-    },
-    {
-      "id": "tf-122",
-      "type": "true_false",
-      "question": "A DDR5-4800 kit and a DDR5-6000 kit have the same data rate.",
-      "answer": false
-    },
-    {
-      "id": "tf-123",
-      "type": "true_false",
-      "question": "An M.2 2280 SSD is 110 mm long.",
-      "answer": false
-    },
-    {
-      "id": "tf-124",
-      "type": "true_false",
-      "question": "An M.2 22110 SSD is 80 mm long.",
-      "answer": false
-    },
-    {
-      "id": "tf-125",
-      "type": "true_false",
-      "question": "SATA III has a maximum theoretical interface speed of 12 Gbps.",
-      "answer": false
-    },
-    {
-      "id": "tf-126",
-      "type": "true_false",
-      "question": "NVMe SSDs communicate with the system over the SATA interface.",
-      "answer": false
-    },
-    {
-      "id": "tf-127",
-      "type": "true_false",
-      "question": "A 3.5-inch hard drive connects directly to an M.2 slot.",
-      "answer": false
-    },
-    {
-      "id": "tf-128",
-      "type": "true_false",
-      "question": "RAID 1 stripes data across drives with no redundancy.",
-      "answer": false
-    },
-    {
-      "id": "tf-129",
-      "type": "true_false",
-      "question": "RAID 0 mirrors data across two drives.",
-      "answer": false
-    },
-    {
-      "id": "tf-130",
-      "type": "true_false",
-      "question": "A PCIe 3.0 graphics card is physically incompatible with a PCIe 4.0 x16 slot.",
-      "answer": false
-    },
-    {
-      "id": "tf-131",
-      "type": "true_false",
-      "question": "PCIe 3.0 offers double the per-lane bandwidth of PCIe 4.0.",
-      "answer": false
-    },
-    {
-      "id": "tf-132",
-      "type": "true_false",
-      "question": "A PCIe x4 slot uses 16 PCIe lanes.",
-      "answer": false
-    },
-    {
-      "id": "tf-133",
-      "type": "true_false",
-      "question": "A 6-pin PCIe power connector is rated to supply 150 W.",
-      "answer": false
-    },
-    {
-      "id": "tf-134",
-      "type": "true_false",
-      "question": "An 8-pin PCIe power connector is rated to supply 75 W.",
-      "answer": false
-    },
-    {
-      "id": "tf-135",
-      "type": "true_false",
-      "question": "The 24-pin ATX power connector supplies power directly to the graphics card.",
-      "answer": false
-    },
-    {
-      "id": "tf-136",
-      "type": "true_false",
-      "question": "SATA power connectors provide only 5 V.",
-      "answer": false
-    },
-    {
-      "id": "tf-137",
-      "type": "true_false",
-      "question": "An 80 PLUS Bronze power supply is more efficient than an 80 PLUS Platinum power supply.",
-      "answer": false
-    },
-    {
-      "id": "tf-138",
-      "type": "true_false",
-      "question": "The 80 PLUS certification rates a power supply's noise level.",
-      "answer": false
-    },
-    {
-      "id": "tf-139",
-      "type": "true_false",
-      "question": "A non-modular power supply has fully detachable cables.",
-      "answer": false
-    },
-    {
-      "id": "tf-140",
-      "type": "true_false",
-      "question": "DisplayPort cannot carry audio.",
-      "answer": false
-    },
-    {
-      "id": "tf-141",
-      "type": "true_false",
-      "question": "HDMI is an analog video connection.",
-      "answer": false
-    },
-    {
-      "id": "tf-142",
-      "type": "true_false",
-      "question": "FreeSync is NVIDIA's adaptive sync technology.",
-      "answer": false
-    },
-    {
-      "id": "tf-143",
-      "type": "true_false",
-      "question": "4K UHD resolution is 2560 x 1440 pixels.",
-      "answer": false
-    },
-    {
-      "id": "tf-144",
-      "type": "true_false",
-      "question": "1080p resolution is 1280 x 720 pixels.",
-      "answer": false
-    },
-    {
-      "id": "tf-145",
-      "type": "true_false",
-      "question": "Thermal paste should be applied in a layer several millimeters thick.",
-      "answer": false
-    },
-    {
-      "id": "tf-146",
-      "type": "true_false",
-      "question": "Liquid metal thermal compound is electrically non-conductive.",
-      "answer": false
-    },
-    {
-      "id": "tf-147",
-      "type": "true_false",
-      "question": "Thermal throttling increases a CPU's clock speed to improve performance.",
-      "answer": false
-    },
-    {
-      "id": "tf-148",
-      "type": "true_false",
-      "question": "A case with negative air pressure has more intake airflow than exhaust airflow.",
-      "answer": false
-    },
-    {
-      "id": "tf-149",
-      "type": "true_false",
-      "question": "A 4-pin fan header cannot support PWM fan speed control.",
-      "answer": false
-    },
-    {
-      "id": "tf-150",
-      "type": "true_false",
-      "question": "An all-in-one (AIO) liquid cooler has no pump.",
-      "answer": false
-    },
-    {
-      "id": "tf-151",
-      "type": "true_false",
-      "question": "The CMOS battery supplies main operating power to the CPU.",
-      "answer": false
-    },
-    {
-      "id": "tf-152",
-      "type": "true_false",
-      "question": "Clearing the CMOS permanently deletes all data stored on the SSD.",
-      "answer": false
-    },
-    {
-      "id": "tf-153",
-      "type": "true_false",
-      "question": "Windows 11's official system requirements include TPM 1.2 rather than TPM 2.0.",
-      "answer": false
-    },
-    {
-      "id": "tf-154",
-      "type": "true_false",
-      "question": "A Mini-ITX motherboard is larger than a standard ATX motherboard.",
-      "answer": false
-    },
-    {
-      "id": "tf-155",
-      "type": "true_false",
-      "question": "A standard ATX motherboard measures 170 mm by 170 mm.",
-      "answer": false
-    },
-    {
-      "id": "tf-156",
-      "type": "true_false",
-      "question": "A Micro-ATX motherboard measures approximately 305 mm by 244 mm.",
-      "answer": false
-    },
-    {
-      "id": "tf-157",
-      "type": "true_false",
-      "question": "A standard Mini-ITX motherboard typically has seven PCIe expansion slots.",
-      "answer": false
-    },
-    {
-      "id": "tf-158",
-      "type": "true_false",
-      "question": "USB 2.0 has a maximum signaling rate of 5 Gbps.",
-      "answer": false
-    },
-    {
-      "id": "tf-159",
-      "type": "true_false",
-      "question": "USB 3.2 Gen 1 has a maximum signaling rate of 10 Gbps.",
-      "answer": false
-    },
-    {
-      "id": "tf-160",
-      "type": "true_false",
-      "question": "Thunderbolt 3 supports a maximum of 5 Gbps of bandwidth.",
-      "answer": false
-    },
-    {
-      "id": "tf-161",
-      "type": "true_false",
-      "question": "Cat5e Ethernet cable cannot support Gigabit Ethernet.",
-      "answer": false
-    },
-    {
-      "id": "tf-162",
-      "type": "true_false",
-      "question": "Wi-Fi 5 (802.11ac) operates in the 6 GHz band.",
-      "answer": false
-    },
-    {
-      "id": "tf-163",
-      "type": "true_false",
-      "question": "Standard desktop DDR4 DIMMs have 240 pins.",
-      "answer": false
-    },
-    {
-      "id": "tf-164",
-      "type": "true_false",
-      "question": "Standard desktop DDR3 DIMMs have 288 pins.",
-      "answer": false
-    },
-    {
-      "id": "tf-165",
-      "type": "true_false",
-      "question": "A CPU's TDP is exactly equal to its power draw under every workload.",
-      "answer": false
-    },
-    {
-      "id": "tf-166",
-      "type": "true_false",
-      "question": "Dual-channel memory operation requires at least four memory modules.",
-      "answer": false
-    },
-    {
-      "id": "tf-167",
-      "type": "true_false",
-      "question": "It is recommended to install RAM while the PC is powered on and plugged in.",
-      "answer": false
-    },
-    {
-      "id": "tf-168",
-      "type": "true_false",
-      "question": "Intel desktop CPUs with an F suffix include integrated graphics.",
-      "answer": false
-    },
-    {
-      "id": "tf-169",
-      "type": "true_false",
-      "question": "A graphics card is installed into a SATA port.",
-      "answer": false
-    },
-    {
-      "id": "tf-170",
-      "type": "true_false",
-      "question": "RAM is non-volatile memory that keeps its contents without power.",
-      "answer": false
-    },
-    {
-      "id": "tf-171",
-      "type": "true_false",
-      "question": "A traditional hard disk drive (HDD) has no moving parts.",
-      "answer": false
-    },
-    {
-      "id": "tf-172",
-      "type": "true_false",
-      "question": "AM4 CPUs can be installed in AM5 motherboards.",
-      "answer": false
-    },
-    {
-      "id": "tf-173",
-      "type": "true_false",
       "question": "A discrete graphics card uses only system RAM and has no memory of its own.",
-      "answer": false
+      "answer": false,
+      "source": "https://www.corsair.com/us/en/explorer/diy-builder/memory/is-32gb-of-ram-overkill/"
     },
     {
       "id": "mc-001",
@@ -1048,7 +185,8 @@
         "C": "Memory",
         "D": "Case fan"
       },
-      "answer": "B"
+      "answer": "B",
+      "source": "https://www.pcworld.com/article/394965/how-to-set-up-your-pcs-fans-for-maximum-system-cooling.html"
     },
     {
       "id": "mc-002",
@@ -1060,7 +198,8 @@
         "C": "M.2 NVMe SSD",
         "D": "Optical drive"
       },
-      "answer": "C"
+      "answer": "C",
+      "source": "https://en.wikipedia.org/wiki/NVM_Express"
     },
     {
       "id": "mc-003",
@@ -1072,7 +211,8 @@
         "C": "LGA1200",
         "D": "AM5"
       },
-      "answer": "D"
+      "answer": "D",
+      "source": "https://en.wikipedia.org/wiki/Ryzen"
     },
     {
       "id": "mc-004",
@@ -1084,7 +224,8 @@
         "C": "LGA1200",
         "D": "AM4"
       },
-      "answer": "A"
+      "answer": "A",
+      "source": "https://en.wikipedia.org/wiki/Intel_Core"
     },
     {
       "id": "mc-005",
@@ -1096,7 +237,8 @@
         "C": "LGA1151",
         "D": "LGA1700"
       },
-      "answer": "B"
+      "answer": "B",
+      "source": "https://en.wikipedia.org/wiki/Ryzen"
     },
     {
       "id": "mc-006",
@@ -1108,7 +250,8 @@
         "C": "Mini-ITX",
         "D": "E-ATX"
       },
-      "answer": "C"
+      "answer": "C",
+      "source": "https://en.wikipedia.org/wiki/ATX"
     },
     {
       "id": "mc-007",
@@ -1120,22 +263,11 @@
         "C": "GDDR6",
         "D": "DDR5"
       },
-      "answer": "D"
+      "answer": "D",
+      "source": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/"
     },
     {
       "id": "mc-008",
-      "type": "multiple_choice",
-      "question": "Which PSU connector typically supplies power to the CPU through the motherboard?",
-      "options": {
-        "A": "EPS 8-pin (4+4) connector",
-        "B": "24-pin ATX connector",
-        "C": "SATA power connector",
-        "D": "4-pin Molex connector"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-009",
       "type": "multiple_choice",
       "question": "Which component does the 24-pin ATX power connector attach to?",
       "options": {
@@ -1144,10 +276,11 @@
         "C": "Hard drive",
         "D": "Case fan"
       },
-      "answer": "B"
+      "answer": "B",
+      "source": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need"
     },
     {
-      "id": "mc-010",
+      "id": "mc-009",
       "type": "multiple_choice",
       "question": "What is the main purpose of the CMOS battery on a motherboard?",
       "options": {
@@ -1156,10 +289,11 @@
         "C": "Retain BIOS clock and settings when the PC is unplugged",
         "D": "Charge USB devices"
       },
-      "answer": "C"
+      "answer": "C",
+      "source": "https://www.pcgamer.com/will-your-cpu-bottleneck-your-graphics-card/"
     },
     {
-      "id": "mc-011",
+      "id": "mc-010",
       "type": "multiple_choice",
       "question": "What is the purpose of thermal paste between a CPU and its cooler?",
       "options": {
@@ -1168,22 +302,11 @@
         "C": "Increase the CPU clock speed",
         "D": "Improve heat transfer by filling microscopic gaps"
       },
-      "answer": "D"
+      "answer": "D",
+      "source": "https://www.techradar.com/how-to/how-to-install-a-cpu-cooler-keeping-your-processor-chill"
     },
     {
-      "id": "mc-012",
-      "type": "multiple_choice",
-      "question": "In what unit is a power supply's capacity rated?",
-      "options": {
-        "A": "Watts",
-        "B": "Volts",
-        "C": "Amps",
-        "D": "Hertz"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-013",
+      "id": "mc-011",
       "type": "multiple_choice",
       "question": "In what unit is CPU clock speed typically measured?",
       "options": {
@@ -1192,46 +315,11 @@
         "C": "Gigabytes",
         "D": "RPM"
       },
-      "answer": "B"
+      "answer": "B",
+      "source": "https://en.wikipedia.org/wiki/Central_processing_unit"
     },
     {
-      "id": "mc-014",
-      "type": "multiple_choice",
-      "question": "Which memory form factor is typically used in laptops?",
-      "options": {
-        "A": "Full-size DIMM",
-        "B": "PCIe card",
-        "C": "SO-DIMM",
-        "D": "M.2 stick"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-015",
-      "type": "multiple_choice",
-      "question": "Which resolution is commonly called 4K UHD?",
-      "options": {
-        "A": "1920 x 1080",
-        "B": "2560 x 1440",
-        "C": "1280 x 720",
-        "D": "3840 x 2160"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-016",
-      "type": "multiple_choice",
-      "question": "What do the numbers in the M.2 size name 2280 indicate?",
-      "options": {
-        "A": "22 mm wide and 80 mm long",
-        "B": "22 cm wide and 80 cm long",
-        "C": "2.2 mm thick and 80 mm long",
-        "D": "228 GB capacity"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-017",
+      "id": "mc-012",
       "type": "multiple_choice",
       "question": "Which 80 PLUS efficiency tier is the highest among these options?",
       "options": {
@@ -1240,94 +328,11 @@
         "C": "Gold",
         "D": "Platinum"
       },
-      "answer": "B"
+      "answer": "B",
+      "source": "https://en.wikipedia.org/wiki/80_Plus"
     },
     {
-      "id": "mc-018",
-      "type": "multiple_choice",
-      "question": "Which RAID level mirrors data across two drives?",
-      "options": {
-        "A": "RAID 0",
-        "B": "RAID 5 only",
-        "C": "RAID 1",
-        "D": "JBOD"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-019",
-      "type": "multiple_choice",
-      "question": "Which RAID level stripes data across drives with no redundancy?",
-      "options": {
-        "A": "RAID 1",
-        "B": "RAID 6",
-        "C": "RAID 10",
-        "D": "RAID 0"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-020",
-      "type": "multiple_choice",
-      "question": "Which power connector is rated for 150 W for a graphics card?",
-      "options": {
-        "A": "8-pin PCIe",
-        "B": "6-pin PCIe",
-        "C": "4-pin Molex",
-        "D": "SATA power"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-021",
-      "type": "multiple_choice",
-      "question": "How much power can a PCIe x16 slot supply to a graphics card?",
-      "options": {
-        "A": "25 W",
-        "B": "75 W",
-        "C": "150 W",
-        "D": "300 W"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-022",
-      "type": "multiple_choice",
-      "question": "What does the K suffix on an Intel desktop CPU indicate?",
-      "options": {
-        "A": "No integrated graphics",
-        "B": "Low-power model",
-        "C": "Unlocked multiplier for overclocking",
-        "D": "Server-grade model"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-023",
-      "type": "multiple_choice",
-      "question": "What does the F suffix on an Intel desktop CPU indicate?",
-      "options": {
-        "A": "Unlocked multiplier",
-        "B": "Faster memory support",
-        "C": "Fanless design",
-        "D": "No integrated graphics"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-024",
-      "type": "multiple_choice",
-      "question": "What does the G suffix on a Ryzen desktop CPU (such as the Ryzen 5 5600G) indicate?",
-      "options": {
-        "A": "Integrated graphics included",
-        "B": "No integrated graphics",
-        "C": "Unlocked for overclocking only",
-        "D": "Server-grade model"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-025",
+      "id": "mc-013",
       "type": "multiple_choice",
       "question": "What does the X3D designation on an AMD Ryzen CPU refer to?",
       "options": {
@@ -1336,22 +341,11 @@
         "C": "A third CPU chiplet",
         "D": "A 3D rendering engine"
       },
-      "answer": "B"
+      "answer": "B",
+      "source": "https://www.pcgamer.com/amd-ryzen-7-7800x3d-review-benchmarks-performance/"
     },
     {
-      "id": "mc-026",
-      "type": "multiple_choice",
-      "question": "Which adaptive sync technology was developed by NVIDIA?",
-      "options": {
-        "A": "FreeSync",
-        "B": "XMP",
-        "C": "G-Sync",
-        "D": "EXPO"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-027",
+      "id": "mc-014",
       "type": "multiple_choice",
       "question": "Which memory overclocking profile standard was developed by AMD?",
       "options": {
@@ -1360,94 +354,11 @@
         "C": "RAID",
         "D": "EXPO"
       },
-      "answer": "D"
+      "answer": "D",
+      "source": "https://www.asus.com/us/support/faq/1042256/"
     },
     {
-      "id": "mc-028",
-      "type": "multiple_choice",
-      "question": "Which TPM version does Windows 11 officially require?",
-      "options": {
-        "A": "2.0",
-        "B": "1.0",
-        "C": "1.2",
-        "D": "3.0"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-029",
-      "type": "multiple_choice",
-      "question": "What does PWM stand for in the context of fan control?",
-      "options": {
-        "A": "Power Watt Meter",
-        "B": "Pulse Width Modulation",
-        "C": "Primary Wire Mode",
-        "D": "Peripheral Wattage Management"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-030",
-      "type": "multiple_choice",
-      "question": "What does POST stand for?",
-      "options": {
-        "A": "Primary Operating System Test",
-        "B": "Peripheral Output Signal Transfer",
-        "C": "Power-On Self-Test",
-        "D": "Processor Overclock Stability Test"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-031",
-      "type": "multiple_choice",
-      "question": "What does BIOS stand for?",
-      "options": {
-        "A": "Binary Integrated Operating System",
-        "B": "Boot Instruction Operating Set",
-        "C": "Basic Internal Operating Software",
-        "D": "Basic Input/Output System"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-032",
-      "type": "multiple_choice",
-      "question": "What does NVMe stand for?",
-      "options": {
-        "A": "Non-Volatile Memory Express",
-        "B": "New Virtual Memory Extension",
-        "C": "Network Volume Management engine",
-        "D": "Native Video Memory Enhancement"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-033",
-      "type": "multiple_choice",
-      "question": "What does SATA stand for?",
-      "options": {
-        "A": "Standard Analog Transfer Adapter",
-        "B": "Serial ATA",
-        "C": "Secondary ATX Terminal Adapter",
-        "D": "Serial Advanced Transfer Array"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-034",
-      "type": "multiple_choice",
-      "question": "What does PCIe stand for?",
-      "options": {
-        "A": "Personal Computer Input Extension",
-        "B": "Primary Card Interface Enhancement",
-        "C": "Peripheral Component Interconnect Express",
-        "D": "Parallel Channel Interconnect Express"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-035",
+      "id": "mc-015",
       "type": "multiple_choice",
       "question": "What does TDP stand for?",
       "options": {
@@ -1456,226 +367,11 @@
         "C": "Terminal Display Protocol",
         "D": "Thermal Design Power"
       },
-      "answer": "D"
+      "answer": "D",
+      "source": "https://en.wikipedia.org/wiki/Thermal_design_power"
     },
     {
-      "id": "mc-036",
-      "type": "multiple_choice",
-      "question": "What does DDR stand for in DDR5 memory?",
-      "options": {
-        "A": "Double Data Rate",
-        "B": "Dual Disk Read",
-        "C": "Dynamic Data Refresh",
-        "D": "Direct Digital Routing"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-037",
-      "type": "multiple_choice",
-      "question": "Which of the following is non-volatile storage?",
-      "options": {
-        "A": "DRAM",
-        "B": "NAND flash in an SSD",
-        "C": "CPU registers",
-        "D": "SRAM cache"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-038",
-      "type": "multiple_choice",
-      "question": "Which of the following is volatile memory?",
-      "options": {
-        "A": "SSD",
-        "B": "HDD",
-        "C": "DRAM",
-        "D": "Optical disc"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-039",
-      "type": "multiple_choice",
-      "question": "How many pins does a standard desktop DDR5 DIMM have?",
-      "options": {
-        "A": "168",
-        "B": "240",
-        "C": "184",
-        "D": "288"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-040",
-      "type": "multiple_choice",
-      "question": "What are the dimensions of a standard Mini-ITX motherboard?",
-      "options": {
-        "A": "170 x 170 mm",
-        "B": "244 x 244 mm",
-        "C": "305 x 244 mm",
-        "D": "120 x 120 mm"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-041",
-      "type": "multiple_choice",
-      "question": "What are the approximate dimensions of a standard Micro-ATX motherboard?",
-      "options": {
-        "A": "170 x 170 mm",
-        "B": "244 x 244 mm",
-        "C": "305 x 330 mm",
-        "D": "120 x 120 mm"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-042",
-      "type": "multiple_choice",
-      "question": "A PSU 12 V rail is rated for a maximum of 50 A. What is the maximum power on that rail?",
-      "options": {
-        "A": "62 W",
-        "B": "240 W",
-        "C": "600 W",
-        "D": "450 W"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-043",
-      "type": "multiple_choice",
-      "question": "A power supply delivers 400 W of DC power at 80% efficiency. How much AC power does it draw from the wall?",
-      "options": {
-        "A": "320 W",
-        "B": "400 W",
-        "C": "600 W",
-        "D": "500 W"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-044",
-      "type": "multiple_choice",
-      "question": "What is the transfer rate per lane of PCIe 4.0?",
-      "options": {
-        "A": "16 GT/s",
-        "B": "8 GT/s",
-        "C": "32 GT/s",
-        "D": "64 GT/s"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-045",
-      "type": "multiple_choice",
-      "question": "What is the transfer rate per lane of PCIe 3.0?",
-      "options": {
-        "A": "16 GT/s",
-        "B": "8 GT/s",
-        "C": "32 GT/s",
-        "D": "2.5 GT/s"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-046",
-      "type": "multiple_choice",
-      "question": "What is the transfer rate per lane of PCIe 5.0?",
-      "options": {
-        "A": "8 GT/s",
-        "B": "16 GT/s",
-        "C": "32 GT/s",
-        "D": "2.5 GT/s"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-047",
-      "type": "multiple_choice",
-      "question": "What is the maximum interface speed of SATA III?",
-      "options": {
-        "A": "1.5 Gbps",
-        "B": "3 Gbps",
-        "C": "12 Gbps",
-        "D": "6 Gbps"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-048",
-      "type": "multiple_choice",
-      "question": "What is the maximum signaling rate of USB 3.2 Gen 2?",
-      "options": {
-        "A": "10 Gbps",
-        "B": "480 Mbps",
-        "C": "5 Gbps",
-        "D": "40 Gbps"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-049",
-      "type": "multiple_choice",
-      "question": "What is the maximum signaling rate of USB 2.0?",
-      "options": {
-        "A": "5 Gbps",
-        "B": "480 Mbps",
-        "C": "10 Gbps",
-        "D": "1 Gbps"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-050",
-      "type": "multiple_choice",
-      "question": "What is the maximum bandwidth of Thunderbolt 3?",
-      "options": {
-        "A": "5 Gbps",
-        "B": "10 Gbps",
-        "C": "40 Gbps",
-        "D": "80 Gbps"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-051",
-      "type": "multiple_choice",
-      "question": "Which of these is an analog video connector?",
-      "options": {
-        "A": "HDMI",
-        "B": "DisplayPort",
-        "C": "DVI-D",
-        "D": "VGA"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-052",
-      "type": "multiple_choice",
-      "question": "Which of these ports is NOT a video output connector?",
-      "options": {
-        "A": "Ethernet (RJ-45)",
-        "B": "HDMI",
-        "C": "DisplayPort",
-        "D": "VGA"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-053",
-      "type": "multiple_choice",
-      "question": "Which CPU socket type has its contact pins on the motherboard rather than on the CPU?",
-      "options": {
-        "A": "PGA",
-        "B": "LGA",
-        "C": "SATA",
-        "D": "M.2"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-054",
+      "id": "mc-016",
       "type": "multiple_choice",
       "question": "Which tool is most commonly needed to mount PC components in a case?",
       "options": {
@@ -1684,22 +380,11 @@
         "C": "Phillips screwdriver",
         "D": "Multimeter-only setup"
       },
-      "answer": "C"
+      "answer": "C",
+      "source": "https://www.pcworld.com/article/394965/how-to-set-up-your-pcs-fans-for-maximum-system-cooling.html"
     },
     {
-      "id": "mc-055",
-      "type": "multiple_choice",
-      "question": "What describes a case with positive air pressure?",
-      "options": {
-        "A": "More exhaust airflow than intake",
-        "B": "Equal intake and exhaust with no fans",
-        "C": "No airflow at all",
-        "D": "More intake airflow than exhaust"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-056",
+      "id": "mc-017",
       "type": "multiple_choice",
       "question": "Which storage type typically has the lowest access latency?",
       "options": {
@@ -1708,10 +393,11 @@
         "C": "Optical disc",
         "D": "Tape drive"
       },
-      "answer": "A"
+      "answer": "A",
+      "source": "https://en.wikipedia.org/wiki/NVM_Express"
     },
     {
-      "id": "mc-057",
+      "id": "mc-018",
       "type": "multiple_choice",
       "question": "Which type of cooler uses a pump to circulate coolant?",
       "options": {
@@ -1720,46 +406,11 @@
         "C": "Heat-pipe tower air cooler",
         "D": "Thermal pad"
       },
-      "answer": "B"
+      "answer": "B",
+      "source": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/"
     },
     {
-      "id": "mc-058",
-      "type": "multiple_choice",
-      "question": "Which chipset is designed for AMD AM5 motherboards?",
-      "options": {
-        "A": "B660",
-        "B": "H610",
-        "C": "B650",
-        "D": "Z790"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-059",
-      "type": "multiple_choice",
-      "question": "Which of these is an Intel desktop chipset?",
-      "options": {
-        "A": "B550",
-        "B": "B650",
-        "C": "X570",
-        "D": "Z790"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-060",
-      "type": "multiple_choice",
-      "question": "Which resolution is commonly called 1440p?",
-      "options": {
-        "A": "2560 x 1440",
-        "B": "1920 x 1080",
-        "C": "3840 x 2160",
-        "D": "1280 x 720"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-061",
+      "id": "mc-019",
       "type": "multiple_choice",
       "question": "Why should two matching RAM modules be installed in the motherboard's recommended slots?",
       "options": {
@@ -1768,10 +419,11 @@
         "C": "To make the PC quieter",
         "D": "To disable XMP"
       },
-      "answer": "B"
+      "answer": "B",
+      "source": "https://www.pcworld.com/article/394794/how-to-enable-xmp-to-run-your-ram-at-full-speed.html"
     },
     {
-      "id": "mc-062",
+      "id": "mc-020",
       "type": "multiple_choice",
       "question": "Which component's main job is to render graphics and output them to a display?",
       "options": {
@@ -1780,46 +432,11 @@
         "C": "GPU",
         "D": "CMOS battery"
       },
-      "answer": "C"
+      "answer": "C",
+      "source": "https://en.wikipedia.org/wiki/Graphics_processing_unit"
     },
     {
-      "id": "mc-063",
-      "type": "multiple_choice",
-      "question": "Which component provides the connection points for the CPU, RAM, and expansion cards?",
-      "options": {
-        "A": "Power supply",
-        "B": "Case",
-        "C": "SSD",
-        "D": "Motherboard"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-064",
-      "type": "multiple_choice",
-      "question": "Which voltages does a SATA power connector provide?",
-      "options": {
-        "A": "3.3 V, 5 V, and 12 V",
-        "B": "1.8 V, 3.3 V, and 5 V",
-        "C": "5 V and 24 V",
-        "D": "12 V and 48 V"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-065",
-      "type": "multiple_choice",
-      "question": "Which voltages does a 4-pin Molex connector provide?",
-      "options": {
-        "A": "3.3 V and 5 V",
-        "B": "5 V and 12 V",
-        "C": "12 V and 24 V",
-        "D": "1.8 V and 3.3 V"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-066",
+      "id": "mc-021",
       "type": "multiple_choice",
       "question": "What did the ATX 3.0 power supply standard add?",
       "options": {
@@ -1828,10 +445,11 @@
         "C": "Native support for the 12VHPWR connector",
         "D": "Wireless power delivery"
       },
-      "answer": "C"
+      "answer": "C",
+      "source": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/"
     },
     {
-      "id": "mc-067",
+      "id": "mc-022",
       "type": "multiple_choice",
       "question": "Which memory type do Intel LGA1700 motherboards use?",
       "options": {
@@ -1840,118 +458,11 @@
         "C": "Neither DDR4 nor DDR5",
         "D": "DDR4 or DDR5, depending on the specific board"
       },
-      "answer": "D"
+      "answer": "D",
+      "source": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/"
     },
     {
-      "id": "mc-068",
-      "type": "multiple_choice",
-      "question": "A drive is advertised as 2 TB using decimal units. How many gigabytes is that by the manufacturer's definition?",
-      "options": {
-        "A": "2000 GB",
-        "B": "1024 GB",
-        "C": "2048 GB",
-        "D": "1000 GB"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-069",
-      "type": "multiple_choice",
-      "question": "A 32 GB dual-channel kit consists of two identical modules. What is the capacity of each module?",
-      "options": {
-        "A": "8 GB",
-        "B": "16 GB",
-        "C": "32 GB",
-        "D": "64 GB"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-070",
-      "type": "multiple_choice",
-      "question": "How many PCIe lanes does a typical M.2 NVMe SSD use?",
-      "options": {
-        "A": "x1",
-        "B": "x2",
-        "C": "x4",
-        "D": "x16"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-071",
-      "type": "multiple_choice",
-      "question": "Which M.2 key type do most NVMe SSDs use?",
-      "options": {
-        "A": "A key",
-        "B": "E key",
-        "C": "Key A+E",
-        "D": "M key"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-072",
-      "type": "multiple_choice",
-      "question": "Which Wi-Fi standard introduced support for the 6 GHz band?",
-      "options": {
-        "A": "Wi-Fi 6E",
-        "B": "Wi-Fi 4",
-        "C": "Wi-Fi 5",
-        "D": "Wi-Fi 3"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-073",
-      "type": "multiple_choice",
-      "question": "What is a risk of using electrically conductive liquid metal thermal compound?",
-      "options": {
-        "A": "It cannot transfer heat",
-        "B": "It can short nearby components if it spills",
-        "C": "It damages RAM only",
-        "D": "It changes the CPU socket type"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-074",
-      "type": "multiple_choice",
-      "question": "What does thermal throttling do?",
-      "options": {
-        "A": "Increases CPU voltage",
-        "B": "Raises fan noise only",
-        "C": "Reduces clock speeds to lower temperatures",
-        "D": "Disables RAM"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-075",
-      "type": "multiple_choice",
-      "question": "How many threads can a single core handle with Hyper-Threading or SMT?",
-      "options": {
-        "A": "1",
-        "B": "8",
-        "C": "16",
-        "D": "2"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-076",
-      "type": "multiple_choice",
-      "question": "Which of these is a power supply form factor smaller than ATX?",
-      "options": {
-        "A": "SFX",
-        "B": "E-ATX",
-        "C": "ATX",
-        "D": "Mini-ITX"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-077",
+      "id": "mc-023",
       "type": "multiple_choice",
       "question": "In what unit is monitor refresh rate measured?",
       "options": {
@@ -1960,79 +471,8 @@
         "C": "Pixels",
         "D": "Decibels"
       },
-      "answer": "B"
-    },
-    {
-      "id": "mc-078",
-      "type": "multiple_choice",
-      "question": "Which company developed FreeSync?",
-      "options": {
-        "A": "NVIDIA",
-        "B": "Intel",
-        "C": "AMD",
-        "D": "Microsoft"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-079",
-      "type": "multiple_choice",
-      "question": "What is the maximum power rating of the 12VHPWR connector?",
-      "options": {
-        "A": "75 W",
-        "B": "150 W",
-        "C": "1500 W",
-        "D": "600 W"
-      },
-      "answer": "D"
-    },
-    {
-      "id": "mc-080",
-      "type": "multiple_choice",
-      "question": "Which connector carries data between a 3.5-inch HDD and the motherboard?",
-      "options": {
-        "A": "SATA data cable",
-        "B": "24-pin ATX cable",
-        "C": "EPS 8-pin cable",
-        "D": "PCIe 8-pin cable"
-      },
-      "answer": "A"
-    },
-    {
-      "id": "mc-081",
-      "type": "multiple_choice",
-      "question": "Which of these is a common way to reset BIOS settings to default?",
-      "options": {
-        "A": "Replace the PSU",
-        "B": "Use the clear CMOS jumper or button, or briefly remove the CMOS battery",
-        "C": "Reinstall the GPU driver",
-        "D": "Swap the RAM slots"
-      },
-      "answer": "B"
-    },
-    {
-      "id": "mc-082",
-      "type": "multiple_choice",
-      "question": "What are motherboard standoffs used for?",
-      "options": {
-        "A": "Cooling the VRMs",
-        "B": "Supplying extra power",
-        "C": "Raising the motherboard off the case tray to prevent shorts",
-        "D": "Holding the GPU in place"
-      },
-      "answer": "C"
-    },
-    {
-      "id": "mc-083",
-      "type": "multiple_choice",
-      "question": "Which type of coin cell battery do most motherboards use for the CMOS?",
-      "options": {
-        "A": "AAA",
-        "B": "18650",
-        "C": "9V",
-        "D": "CR2032"
-      },
-      "answer": "D"
+      "answer": "B",
+      "source": "https://en.wikipedia.org/wiki/Refresh_rate"
     }
   ]
 }

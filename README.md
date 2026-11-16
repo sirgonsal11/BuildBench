@@ -143,22 +143,46 @@ logging stories can retain the exact chunk and source identifiers used.
 
 ### Evaluate response accuracy
 
-Run the evaluator against the bundled true/false and multiple-choice questions:
+The evaluator calls the Gemini service and local retriever directly. Prepare the
+same database and knowledge base the chatbot uses before running it:
 
 ```bash
-python manage.py evaluate_chat
+python manage.py migrate
+python manage.py load_sources --reload
 ```
 
-Pass `--file path/to/questions.json` to use another question set. The JSON file
-must contain a non-empty `questions` array. Each item has a unique `id`, a
-`type` (`true_false` or `multiple_choice`), a `question`, and an `answer`.
-True/false answers are JSON booleans. Multiple-choice items also have an
-`options` object mapping labels to option text, and their answer is one of those
-labels. The evaluator posts every question through `/api/chat/` with empty
-history, requests an answer-only reply, and prints per-question results and
-overall accuracy. Replies must match the expected boolean or option label after
-trimming surrounding whitespace and ignoring case; explanations count as
-incorrect.
+Set `GEMINI_API_KEY` in `.env` (see `.env.example`) and load the source chunks
+before evaluating. An empty or stale knowledge base will produce dataset-coverage
+misses rather than a useful model score.
+
+Run a quick, rate-limited subset:
+
+```bash
+python manage.py evaluate_chat --limit 25
+```
+
+The evaluator waits four seconds between questions by default and retries Gemini
+429 rate limits up to three times with exponential backoff. The full question
+file contains 256 questions; use `--sample 25 --seed 42` for a repeatable random
+subset. Available options include:
+
+```text
+--file path/to/questions.json
+--limit N                 Evaluate the first N questions
+--sample N --seed S       Evaluate a repeatable random sample
+--delay SECONDS           Delay between questions and initial retry delay
+--retries N               Number of retries for HTTP 429 responses
+--output results.json     Save raw replies and per-question outcomes
+```
+
+Question items require `id`, `type`, `question`, and `answer`; multiple-choice
+items also require labeled `options`. True/false answers are JSON booleans.
+An optional `source` string can identify the supporting source title or URL.
+
+The report separates correct, incorrect, **NOT COVERED**, and **ERROR** results.
+Dataset-coverage replies count as incorrect; service errors are excluded from the
+accuracy denominator. Inline source citations and answer formatting are ignored
+when parsing bare answers. Explanations or unrelated text still fail.
 
 ## Deploying
 

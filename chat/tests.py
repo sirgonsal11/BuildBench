@@ -11,14 +11,13 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.http import HttpResponse
 from django.test import TestCase, override_settings, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from . import knowledge_base
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
-from .services import build_context, build_system_prompt, cited_sources, gemini_url
+from .services import GeminiError, build_context, build_system_prompt, cited_sources, gemini_url
 
 
 def _gemini_response(content, prompt_tokens, completion_tokens):
@@ -1250,116 +1249,255 @@ class GeminiReplyEdgeCaseTests(TestCase):
 
 class EvaluateChatCommandTests(TestCase):
     def write_questions(self, questions):
-        temp_file = tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', suffix='.json', delete=False)
+        temp_file = tempfile.NamedTemporaryFile(
+            mode='w', encoding='utf-8', suffix='.json', delete=False
+        )
         self.addCleanup(Path(temp_file.name).unlink, missing_ok=True)
         with temp_file:
             json.dump({'questions': questions}, temp_file)
         return temp_file.name
 
-    def test_loads_true_false_and_multiple_choice_questions(self):
-        question_file = self.write_questions([
-            {'id': 'tf-1', 'type': 'true_false', 'question': 'Statement?', 'answer': True},
-            {
-                'id': 'mc-1',
-                'type': 'multiple_choice',
-                'question': 'Choose one.',
-                'options': {'A': 'First', 'B': 'Second'},
-                'answer': 'B',
-            },
-        ])
+    @staticmethod
+    def tf_question(question_id='tf-1', text='Statement?', answer=True, **extra):
+        return {
+            'id': question_id, 'type': 'true_false', 'question': text,
+            'answer': answer, **extra,
+        }
+
+    @staticmethod
+    def mc_question(question_id='mc-1', text='Choose one.', answer='B', **extra):
+        return {
+            'id': question_id, 'type': 'multiple_choice', 'question': text,
+            'options': {'A': 'DDR4', 'B': 'DDR5'}, 'answer': answer, **extra,
+        }
+
+    def run_with_mocks(self, questions, replies, **command_options):
+        question_file = self.write_questions(questions)
+        output = tempfile.SpooledTemporaryFile(mode='w+', encoding='utf-8')
+        self.addCleanup(output.close)
+        with (
+            patch('chat.management.commands.evaluate_chat.knowledge_base.retrieve', return_value=[])
+            as retrieve,
+            patch('chat.management.commands.evaluate_chat.generate_reply', side_effect=replies)
+            as generate_reply,
+            patch('chat.management.commands.evaluate_chat.time.sleep') as sleep,
+        ):
+            call_command(
+                'evaluate_chat', file=question_file, delay=0, stdout=output,
+                **command_options,
+            )
+        output.seek(0)
+        return output.read(), retrieve, generate_reply, sleep
+
+    def test_loads_questions_with_optional_source_and_rejects_invalid_source(self):
         from chat.management.commands.evaluate_chat import load_questions
 
-        self.assertEqual(len(load_questions(Path(question_file))), 2)
+        questions = [self.tf_question(source='ATX form factor')]
+        self.assertEqual(load_questions(Path(self.write_questions(questions))), questions)
+        with self.assertRaises(CommandError):
+            load_questions(Path(self.write_questions([
+                self.tf_question(source='  '),
+            ])))
 
-    def test_rejects_invalid_question_before_submitting_anything(self):
-        question_file = self.write_questions([
-            {'id': 'bad-1', 'type': 'multiple_choice', 'question': 'Choose one.',
-             'options': {'A': 'First', 'B': 'Second'}, 'answer': 'C'},
-        ])
-        with patch('chat.views.generate_reply') as generate_reply:
-            with self.assertRaises(CommandError):
-                call_command('evaluate_chat', file=question_file)
-            generate_reply.assert_not_called()
+    def test_rejects_multiple_choice_labels_that_collide_after_normalization(self):
+        from chat.management.commands.evaluate_chat import load_questions
 
-    def test_evaluates_endpoint_and_scores_exact_normalized_answers(self):
-        question_file = self.write_questions([
-            {'id': 'tf-1', 'type': 'true_false', 'question': 'Statement?', 'answer': True},
-            {
-                'id': 'mc-1', 'type': 'multiple_choice', 'question': 'Choose one.',
-                'options': {'A': 'First', 'B': 'Second'}, 'answer': 'B',
-            },
-            {'id': 'tf-2', 'type': 'true_false', 'question': 'Another statement?', 'answer': False},
-        ])
+        invalid = [{
+            'id': 'mc-collision', 'type': 'multiple_choice', 'question': 'Choose one.',
+            'options': {'A-B': 'First', 'AB': 'Second'}, 'answer': 'AB',
+        }]
+        with self.assertRaisesRegex(CommandError, 'collide after normalization'):
+            load_questions(Path(self.write_questions(invalid)))
+
+    def test_parse_answer_handles_citations_markdown_and_formatted_choices(self):
+        from chat.management.commands.evaluate_chat import parse_answer
+
+        true_question = self.tf_question()
+        false_question = self.tf_question(answer=False)
+        choice = self.mc_question()
+        cases = [
+            ('True [1]', true_question, 'true'),
+            ('**False** [1, 2]', false_question, 'false'),
+            ('  ( YES. ) ', true_question, 'true'),
+            ('**B**) DDR5 [1]', choice, 'b'),
+            ('Option c', {
+                'type': 'multiple_choice', 'options': {'A': 'DDR4', 'C': 'DDR5'},
+            }, 'c'),
+            ('The answer is True.', true_question, None),
+            ('B) DDR4', choice, None),
+            ('I am not sure', true_question, None),
+            ('True, because the source says so.', true_question, None),
+        ]
+        for reply, question, expected in cases:
+            with self.subTest(reply=reply):
+                self.assertEqual(parse_answer(reply, question), expected)
+
+    def test_retrieval_query_is_bare_question_plus_choice_text(self):
+        questions = [self.tf_question(), self.mc_question()]
+        chunks = [[{'content': 'chunk 1'}], [{'content': 'chunk 2'}]]
+        output, retrieve, generate_reply, _ = self.run_with_mocks(
+            questions,
+            [
+                {'reply': 'True [1]', 'sources': []},
+                {'reply': 'B) DDR5 [1]', 'sources': []},
+            ],
+        )
+
+        self.assertEqual(retrieve.call_args_list[0].args[0], 'Statement?')
+        self.assertEqual(retrieve.call_args_list[1].args[0], 'Choose one. DDR4 DDR5')
+        from chat.management.commands.evaluate_chat import RETRIEVAL_LIMIT
+
+        self.assertEqual(
+            retrieve.call_args_list[0].kwargs, {'limit': RETRIEVAL_LIMIT}
+        )
+        self.assertEqual(
+            generate_reply.call_args_list[0].args,
+            ('Statement?\n\nRespond with only True or False.', [], []),
+        )
+        self.assertEqual(generate_reply.call_args_list[1].args[1:], ([], []))
+        self.assertIn('A. DDR4', generate_reply.call_args_list[1].args[0])
+        self.assertIn('PASS tf-1', output)
+        self.assertIn('PASS mc-1', output)
+
+    def test_retries_429_with_exponential_backoff(self):
+        question_file = self.write_questions([self.tf_question()])
         output = tempfile.SpooledTemporaryFile(mode='w+', encoding='utf-8')
         self.addCleanup(output.close)
-        with patch('chat.views.generate_reply', side_effect=[
-            {'reply': ' TRUE ', 'sources': []},
-            {'reply': 'B', 'sources': []},
-            {'reply': 'False because it is not true.', 'sources': []},
-        ]) as generate_reply:
-            call_command('evaluate_chat', file=question_file, stdout=output)
-
-        output.seek(0)
-        result = output.read()
-        self.assertIn('PASS tf-1', result)
-        self.assertIn('PASS mc-1', result)
-        self.assertIn('FAIL tf-2', result)
-        self.assertIn('Score: 2/3', result)
-        self.assertIn('Accuracy: 66.7%', result)
-        self.assertEqual(generate_reply.call_count, 3)
-        first_message = generate_reply.call_args_list[0].args[0]
-        self.assertIn('Respond with only True or False.', first_message)
-        second_message = generate_reply.call_args_list[1].args[0]
-        self.assertIn('A. First', second_message)
-        self.assertIn('Respond with only the option label.', second_message)
-
-    def test_endpoint_errors_are_incorrect_and_evaluation_continues(self):
-        question_file = self.write_questions([
-            {'id': 'tf-1', 'type': 'true_false', 'question': 'Statement?', 'answer': True},
-            {'id': 'tf-2', 'type': 'true_false', 'question': 'Another statement?', 'answer': False},
-        ])
-        output = tempfile.SpooledTemporaryFile(mode='w+', encoding='utf-8')
-        self.addCleanup(output.close)
-        with patch('chat.views.generate_reply', side_effect=[
-            RuntimeError('model unavailable'),
-            {'reply': 'false', 'sources': []},
-        ]):
-            call_command('evaluate_chat', file=question_file, stdout=output)
-
-        output.seek(0)
-        result = output.read()
-        self.assertIn('FAIL tf-1: request error', result)
-        self.assertIn('PASS tf-2', result)
-        self.assertIn('Score: 1/2', result)
-
-    def test_non_success_endpoint_status_is_incorrect(self):
-        question_file = self.write_questions([
-            {'id': 'tf-1', 'type': 'true_false', 'question': 'Statement?', 'answer': True},
-        ])
-        output = tempfile.SpooledTemporaryFile(mode='w+', encoding='utf-8')
-        self.addCleanup(output.close)
-        with patch(
-            'chat.management.commands.evaluate_chat.Client.post',
-            return_value=HttpResponse('Service unavailable', status=503),
+        with (
+            patch('chat.management.commands.evaluate_chat.knowledge_base.retrieve', return_value=[]),
+            patch(
+                'chat.management.commands.evaluate_chat.generate_reply',
+                side_effect=[GeminiError('rate limited', status=429), {'reply': 'true'}],
+            ) as generate_reply,
+            patch('chat.management.commands.evaluate_chat.time.sleep') as sleep,
         ):
-            call_command('evaluate_chat', file=question_file, stdout=output)
+            call_command(
+                'evaluate_chat', file=question_file, delay=2, retries=2, stdout=output,
+            )
 
+        self.assertEqual(generate_reply.call_count, 2)
+        sleep.assert_called_once_with(2)
         output.seek(0)
-        result = output.read()
-        self.assertIn('FAIL tf-1: endpoint returned HTTP 503', result)
-        self.assertIn('Score: 0/1', result)
+        self.assertIn('Score: 1/1 evaluated (100.0%)', output.read())
 
-    @override_settings(ALLOWED_HOSTS=['localhost'])
-    def test_uses_allowed_localhost_host_for_endpoint_requests(self):
-        question_file = self.write_questions([
-            {'id': 'tf-1', 'type': 'true_false', 'question': 'Statement?', 'answer': True},
-        ])
+    def test_reports_not_covered_and_service_errors_separately(self):
+        questions = [
+            self.tf_question('covered'), self.tf_question('missing'),
+            self.tf_question('failure'),
+        ]
+        question_file = self.write_questions(questions)
         output = tempfile.SpooledTemporaryFile(mode='w+', encoding='utf-8')
         self.addCleanup(output.close)
-        with patch('chat.views.generate_reply', return_value={'reply': 'true', 'sources': []}):
-            call_command('evaluate_chat', file=question_file, stdout=output)
+        with (
+            patch('chat.management.commands.evaluate_chat.knowledge_base.retrieve', side_effect=[[], [], []]),
+            patch('chat.management.commands.evaluate_chat.generate_reply', side_effect=[
+                {'reply': 'True [1]'},
+                {'reply': 'The provided dataset does not cover this question.'},
+                GeminiError('network unavailable'),
+            ]),
+        ):
+            call_command('evaluate_chat', file=question_file, delay=0, stdout=output)
 
         output.seek(0)
-        result = output.read()
-        self.assertIn('PASS tf-1', result)
-        self.assertIn('Score: 1/1', result)
+        report = output.read()
+        self.assertIn('PASS covered', report)
+        self.assertIn('NOT COVERED missing', report)
+        self.assertIn('ERROR failure: network unavailable', report)
+        self.assertIn('Score: 1/2 evaluated (50.0%)', report)
+        self.assertIn('Not covered: 1 (included as incorrect)', report)
+        self.assertIn('Errors: 1 (excluded from accuracy)', report)
+
+    def test_unexpected_programming_errors_are_not_swallowed(self):
+        question_file = self.write_questions([self.tf_question()])
+        with (
+            patch('chat.management.commands.evaluate_chat.knowledge_base.retrieve', return_value=[]),
+            patch(
+                'chat.management.commands.evaluate_chat.generate_reply',
+                side_effect=RuntimeError('bug'),
+            ),
+            self.assertRaises(RuntimeError),
+        ):
+            call_command('evaluate_chat', file=question_file, delay=0)
+
+    def test_limit_sampling_delay_and_json_output(self):
+        questions = [self.tf_question(f'tf-{index}') for index in range(1, 5)]
+        question_file = self.write_questions(questions)
+        output_file = Path(tempfile.NamedTemporaryFile(suffix='.json', delete=False).name)
+        self.addCleanup(output_file.unlink, missing_ok=True)
+        expected_sample = __import__('random').Random(17).sample(questions, 2)
+        with (
+            patch('chat.management.commands.evaluate_chat.knowledge_base.retrieve', return_value=[]),
+            patch(
+                'chat.management.commands.evaluate_chat.generate_reply',
+                return_value={'reply': 'true'},
+            ) as generate_reply,
+            patch('chat.management.commands.evaluate_chat.time.sleep') as sleep,
+        ):
+            call_command(
+                'evaluate_chat', file=question_file, sample=2, seed=17, delay=1,
+                output=output_file, stdout=io.StringIO(),
+            )
+
+        self.assertEqual(generate_reply.call_count, 2)
+        self.assertEqual(
+            [call.args[0].splitlines()[0] for call in generate_reply.call_args_list],
+            [question['question'] for question in expected_sample],
+        )
+        self.assertEqual(sleep.call_count, 1)
+        report = json.loads(output_file.read_text(encoding='utf-8'))
+        self.assertEqual(len(report['results']), 2)
+        self.assertEqual(report['summary']['accuracy_percent'], 100.0)
+        self.assertEqual(report['results'][0]['question'], expected_sample[0])
+        self.assertEqual(report['results'][1]['question'], expected_sample[1])
+        self.assertIn('answer', report['results'][0]['question'])
+
+        limit_output = tempfile.SpooledTemporaryFile(mode='w+', encoding='utf-8')
+        self.addCleanup(limit_output.close)
+        with (
+            patch('chat.management.commands.evaluate_chat.knowledge_base.retrieve', return_value=[]),
+            patch(
+                'chat.management.commands.evaluate_chat.generate_reply',
+                return_value={'reply': 'true'},
+            ) as limited_generate,
+        ):
+            call_command('evaluate_chat', file=question_file, limit=2, delay=0, stdout=limit_output)
+        self.assertEqual(limited_generate.call_count, 2)
+        self.assertEqual(
+            [call.args[0].splitlines()[0] for call in limited_generate.call_args_list],
+            [question['question'] for question in questions[:2]],
+        )
+
+    def test_prompt_over_message_limit_fails_before_service_calls(self):
+        from chat.management.commands.evaluate_chat import MAX_MESSAGE_LENGTH
+
+        suffix = '\n\nRespond with only True or False.'
+        oversized_question = self.tf_question(
+            text=('x' * (MAX_MESSAGE_LENGTH - len(suffix) + 1))
+        )
+        question_file = self.write_questions([oversized_question])
+        with (
+            patch('chat.management.commands.evaluate_chat.knowledge_base.retrieve') as retrieve,
+            patch('chat.management.commands.evaluate_chat.generate_reply') as generate_reply,
+            self.assertRaisesRegex(CommandError, 'exceeding the .*character message limit'),
+        ):
+            call_command('evaluate_chat', file=question_file, delay=0)
+
+        retrieve.assert_not_called()
+        generate_reply.assert_not_called()
+
+    def test_prompt_at_message_limit_is_accepted(self):
+        from chat.management.commands.evaluate_chat import MAX_MESSAGE_LENGTH
+
+        suffix = '\n\nRespond with only True or False.'
+        question = self.tf_question(text='x' * (MAX_MESSAGE_LENGTH - len(suffix)))
+        question_file = self.write_questions([question])
+        with (
+            patch('chat.management.commands.evaluate_chat.knowledge_base.retrieve', return_value=[]),
+            patch(
+                'chat.management.commands.evaluate_chat.generate_reply',
+                return_value={'reply': 'true'},
+            ) as generate_reply,
+        ):
+            call_command('evaluate_chat', file=question_file, delay=0, stdout=io.StringIO())
+
+        self.assertEqual(len(generate_reply.call_args.args[0]), MAX_MESSAGE_LENGTH)
