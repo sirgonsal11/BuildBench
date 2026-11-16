@@ -120,6 +120,66 @@ def _label_chart_rows(article):
             row.clear()
             row.append(" | ".join(fields))
 
+# Wiki page furniture that is not article text: citation markers, reference
+# lists, navigation boxes ("Computer memory and data storage types"), cleanup
+# notices, edit links and portal/sister-project boxes. They repeat topic words
+# so often that keyword retrieval ranked them above real answers.
+MEDIAWIKI_JUNK = ", ".join((
+    "style", "sup.reference", ".mw-editsection", ".mw-cite-backlink",
+    ".mw-references-wrap", "ol.references", ".reflist", ".refbegin",
+    ".navbox", ".navbox-styles", ".vertical-navbox", ".navbar", "[role=navigation]",
+    ".ambox", ".metadata", ".hatnote", ".shortdescription", ".noprint",
+    ".portalbox", ".sistersitebox", ".side-box", ".authority-control",
+    ".catlinks", ".printfooter", ".mw-empty-elt",
+))
+# Trailing sections that hold only links and citations.
+MEDIAWIKI_SKIPPED_SECTIONS = {
+    "references", "notes", "footnotes", "citations", "sources", "bibliography",
+    "external links", "see also", "further reading", "notes and references",
+}
+
+
+def _mediawiki_body(soup):
+    """Return the cleaned article body of a MediaWiki (e.g. Wikipedia) page, or None.
+
+    Only the parsed article is kept, which also drops the page chrome around
+    it: the "75 languages" menu, page tools and category links.
+    """
+    body = soup.select_one("#mw-content-text > .mw-parser-output")
+    if body is None:
+        return None
+
+    # Some navigation boxes only mark their title cell, not the table itself.
+    for title in body.select("th.navbox-title"):
+        table = title.find_parent("table")
+        if table is not None:
+            table.decompose()
+    for element in body.select(MEDIAWIKI_JUNK):
+        element.decompose()
+
+    for heading in body.find_all(["h2", "h3", "h4"]):
+        if heading.get_text(" ", strip=True).lower() not in MEDIAWIKI_SKIPPED_SECTIONS:
+            continue
+        # Current markup wraps headings: <div class="mw-heading mw-heading2"><h2>.
+        wrapper = heading.parent if "mw-heading" in (heading.parent.get("class") or []) else heading
+        level = int(heading.name[1])
+        sibling = wrapper.find_next_sibling()
+        while sibling is not None and not _starts_section_at_or_above(sibling, level):
+            following = sibling.find_next_sibling()
+            sibling.decompose()
+            sibling = following
+        wrapper.decompose()
+    return body
+
+
+def _starts_section_at_or_above(element, level):
+    """True if ``element`` is a heading (or heading wrapper) of ``level`` or higher."""
+    heading = element if re.fullmatch(r"h[1-6]", element.name or "") else None
+    if heading is None and "mw-heading" in (element.get("class") or []):
+        heading = element.find(re.compile(r"^h[1-6]$"))
+    return heading is not None and int(heading.name[1]) <= level
+
+
 def parse_article(html: bytes | str, source_url: str) -> dict[str, str]:
     """Extract a title and readable text from article HTML."""
     soup = BeautifulSoup(html, "html.parser")
@@ -130,8 +190,11 @@ def parse_article(html: bytes | str, source_url: str) -> dict[str, str]:
     main = soup.find("main")
     scope = main or soup.body or soup
     candidates = scope.find_all("article")
+    wiki_body = _mediawiki_body(soup)
 
-    if candidates:
+    if wiki_body is not None:
+        article = wiki_body
+    elif candidates:
         article = max(
             candidates,
             key=lambda candidate: (

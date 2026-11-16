@@ -329,3 +329,83 @@ class ReaderTests(TestCase):
         doc = parse_article(html, "https://example.com/ssd")
 
         self.assertEqual(doc["text"], "Install the M2 drive in the Wi-Fi6E slot.")
+
+
+WIKIPEDIA_PAGE = """
+<html><body><main id="content">
+  <header><h1 id="firstHeading">DDR4 SDRAM</h1>
+    <div id="p-lang-btn">75 languages Alemannisch Deutsch Español</div></header>
+  <div class="vector-page-toolbar">Read Edit View history Tools</div>
+  <div id="bodyContent"><div id="siteSub">From Wikipedia, the free encyclopedia</div>
+  <div id="mw-content-text"><div class="mw-content-ltr mw-parser-output">
+    <div class="shortdescription">Type of computer memory</div>
+    <div role="note" class="hatnote">For other uses, see DDR.</div>
+    <table class="box-Multiple_issues ambox"><tr><td>This article has multiple issues.</td></tr></table>
+    <table class="infobox"><tr><th>Voltage</th><td>1.2 V</td></tr></table>
+    <p>DDR4 modules are not compatible with DDR5 slots.<sup class="reference"><a>[1]</a></sup></p>
+    <section>
+      <div class="mw-heading mw-heading2"><h2>Design</h2><span class="mw-editsection">[edit]</span></div>
+      <p>DDR4 runs at 1.2 V.</p>
+      <div class="mw-heading mw-heading3"><h3>Notes</h3></div>
+      <p>A note that is only a citation.</p>
+    </section>
+    <section>
+      <div class="mw-heading mw-heading2"><h2>Modules</h2></div>
+      <p>DDR4 DIMMs have 288 pins.</p>
+    </section>
+    <section>
+      <div class="mw-heading mw-heading2"><h2>See also</h2></div>
+      <ul><li>DDR5 SDRAM</li></ul>
+    </section>
+    <section>
+      <div class="mw-heading mw-heading2"><h2>References</h2></div>
+      <div class="mw-references-wrap"><ol class="references">
+        <li><span class="mw-cite-backlink">↑</span> "JEDEC DDR4". Retrieved 2024-01-01.</li></ol></div>
+      <div class="navbox-styles"></div>
+      <div role="navigation" class="navbox"><table><tr><th>Computer memory and data storage types</th></tr>
+        <tr><td>Volatile RAM DRAM SRAM DDR4 DDR5</td></tr></table></div>
+      <table class="nowraplinks"><tr><th class="navbox-title"><div class="navbar">v t e</div>AMD chipsets</th></tr>
+        <tr><td>B650 X670</td></tr></table>
+    </section>
+    <div class="catlinks">Categories: SDRAM</div>
+  </div></div></div>
+</main></body></html>
+"""
+
+
+class WikipediaCleaningTests(TestCase):
+    def setUp(self):
+        self.document = parse_article(WIKIPEDIA_PAGE, "https://en.wikipedia.org/wiki/DDR4_SDRAM")
+        self.text = self.document["text"]
+
+    def test_article_text_and_infobox_are_kept(self):
+        self.assertEqual(self.document["title"], "DDR4 SDRAM")
+        for kept in (
+            "DDR4 modules are not compatible with DDR5 slots.",
+            "Voltage | 1.2 V",
+            "Design",
+            "DDR4 runs at 1.2 V.",
+            "DDR4 DIMMs have 288 pins.",
+        ):
+            self.assertIn(kept, self.text)
+
+    def test_page_chrome_around_the_article_is_dropped(self):
+        for dropped in ("75 languages", "Alemannisch", "View history", "From Wikipedia", "Categories"):
+            self.assertNotIn(dropped, self.text)
+
+    def test_citations_notices_and_navigation_boxes_are_dropped(self):
+        for dropped in (
+            "[1]", "[edit]", "multiple issues", "For other uses", "Type of computer memory",
+            "Computer memory and data storage types", "AMD chipsets", "v t e",
+        ):
+            self.assertNotIn(dropped, self.text)
+
+    def test_reference_and_link_sections_are_dropped_but_later_sections_kept(self):
+        for dropped in ("References", "JEDEC DDR4", "Retrieved", "↑", "See also", "DDR5 SDRAM", "Notes", "only a citation"):
+            self.assertNotIn(dropped, self.text)
+        # A skipped subsection ends at the next section of the same or higher level.
+        self.assertIn("DDR4 DIMMs have 288 pins.", self.text)
+
+    def test_non_wiki_pages_are_parsed_as_before(self):
+        page = '<html><body><main><article><h1>Guide</h1><p class="navbox">Kept text.</p></article></main></body></html>'
+        self.assertIn("Kept text.", parse_article(page, "https://example.com")["text"])
