@@ -48,13 +48,25 @@ SECRET_KEY = os.environ.get(
     'django-insecure-dev-only-change-me',
 )
 
+# Vercel sets VERCEL=1 in every build and function.
+ON_VERCEL = 'VERCEL' in os.environ
+
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = os.environ.get('DJANGO_DEBUG', '1') == '1'
+DEBUG = os.environ.get('DJANGO_DEBUG', '0' if ON_VERCEL else '1') == '1'
 
 ALLOWED_HOSTS = os.environ.get('DJANGO_ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
 CSRF_TRUSTED_ORIGINS = [
     origin for origin in os.environ.get('DJANGO_CSRF_TRUSTED_ORIGINS', '').split(',') if origin
 ]
+
+if ON_VERCEL:
+    # Covers preview, branch and production URLs (*.vercel.app).
+    ALLOWED_HOSTS.append('.vercel.app')
+    # Vercel terminates HTTPS at its proxy; trust its header so same-origin
+    # CSRF checks see the request as secure.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    CSRF_COOKIE_SECURE = True
+    SESSION_COOKIE_SECURE = True
 
 
 # Application definition
@@ -175,11 +187,16 @@ STATIC_ROOT = BASE_DIR / 'staticfiles'
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 MAX_PDF_UPLOAD_BYTES = int(os.environ.get("MAX_PDF_UPLOAD_BYTES", 10 * 1024 * 1024))
+# The manifest backend needs `collectstatic` to have run. Vercel's Python
+# runtime doesn't guarantee that, so there WhiteNoise serves files straight
+# from each app's static/ directory instead.
+USE_STATIC_MANIFEST = not DEBUG and not ON_VERCEL
+WHITENOISE_USE_FINDERS = ON_VERCEL
 STORAGES = {
     'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     'staticfiles': {
         'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'
-        if not DEBUG
+        if USE_STATIC_MANIFEST
         else 'django.contrib.staticfiles.storage.StaticFilesStorage',
     },
 }
