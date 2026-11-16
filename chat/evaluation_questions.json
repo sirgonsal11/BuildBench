@@ -1,0 +1,478 @@
+{
+  "questions": [
+    {
+      "id": "tf-001",
+      "type": "true_false",
+      "question": "A standard ATX motherboard fits in a case that supports the ATX form factor.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/ATX"
+    },
+    {
+      "id": "tf-002",
+      "type": "true_false",
+      "question": "A case that supports ATX motherboards typically also supports Micro-ATX and Mini-ITX motherboards.",
+      "answer": true,
+      "source": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need"
+    },
+    {
+      "id": "tf-003",
+      "type": "true_false",
+      "question": "A full-size ATX motherboard can be installed in a case that only supports Mini-ITX motherboards.",
+      "answer": false,
+      "source": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need"
+    },
+    {
+      "id": "tf-004",
+      "type": "true_false",
+      "question": "DDR4 memory modules can be installed in DDR5 memory slots.",
+      "answer": false,
+      "source": "https://en.wikipedia.org/wiki/DDR5_SDRAM"
+    },
+    {
+      "id": "tf-005",
+      "type": "true_false",
+      "question": "AM5 motherboards support DDR4 memory.",
+      "answer": false,
+      "source": "https://edgeup.asus.com/2026/how-the-latest-am5-motherboards-offer-upgraded-memory-performance/"
+    },
+    {
+      "id": "tf-006",
+      "type": "true_false",
+      "question": "Intel LGA1700 CPUs have the contact pins on the CPU itself rather than on the motherboard socket.",
+      "answer": false,
+      "source": "https://www.pcworld.com/article/2203134/when-does-a-b760-and-when-does-a-z790-mainboard-make-more-sense.html"
+    },
+    {
+      "id": "tf-007",
+      "type": "true_false",
+      "question": "AMD AM4 CPUs have their contact pins on the CPU itself.",
+      "answer": true,
+      "source": "https://www.tomshardware.com/reviews/amd-ryzen-7-7800x3d-cpu-review"
+    },
+    {
+      "id": "tf-008",
+      "type": "true_false",
+      "question": "Some LGA1700 motherboards use DDR4 memory while other LGA1700 motherboards use DDR5 memory.",
+      "answer": true,
+      "source": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/"
+    },
+    {
+      "id": "tf-009",
+      "type": "true_false",
+      "question": "Simultaneous multithreading (such as Intel Hyper-Threading) lets a single CPU core handle two threads.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/Intel_Core"
+    },
+    {
+      "id": "tf-010",
+      "type": "true_false",
+      "question": "Intel 12th Gen Core desktop processors (Alder Lake) use a hybrid design with both Performance cores and Efficient cores.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/Intel_Core"
+    },
+    {
+      "id": "tf-011",
+      "type": "true_false",
+      "question": "A DDR5-6000 memory kit automatically runs at 6000 MT/s by default without enabling XMP or EXPO in the BIOS.",
+      "answer": false,
+      "source": "https://www.asus.com/us/support/faq/1042256/"
+    },
+    {
+      "id": "tf-012",
+      "type": "true_false",
+      "question": "A traditional hard disk drive (HDD) contains moving parts.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/Hard_disk_drive"
+    },
+    {
+      "id": "tf-013",
+      "type": "true_false",
+      "question": "A PCIe 4.0 graphics card can work in a PCIe 3.0 x16 slot, running at PCIe 3.0 speeds.",
+      "answer": true,
+      "source": "https://www.pcgamer.com/will-your-cpu-bottleneck-your-graphics-card/"
+    },
+    {
+      "id": "tf-014",
+      "type": "true_false",
+      "question": "A power supply's wattage rating indicates the maximum power it can deliver to the components.",
+      "answer": true,
+      "source": "https://en.wikipedia.org/wiki/Power_supply_unit_(computer)"
+    },
+    {
+      "id": "tf-015",
+      "type": "true_false",
+      "question": "Integrated graphics use system RAM rather than dedicated video memory.",
+      "answer": true,
+      "source": "https://www.corsair.com/us/en/explorer/diy-builder/memory/is-32gb-of-ram-overkill/"
+    },
+    {
+      "id": "tf-016",
+      "type": "true_false",
+      "question": "NVIDIA GeForce graphics cards are manufactured by AMD.",
+      "answer": false,
+      "source": "https://www.nvidia.com/en-us/geforce/news/ultimate-guide-to-5060/"
+    },
+    {
+      "id": "tf-017",
+      "type": "true_false",
+      "question": "Liquid metal thermal compound that contains gallium is safe to use on aluminum cooler surfaces.",
+      "answer": false,
+      "source": "https://nzxt.com/blogs/news/air-cooler-vs-aio-liquid-cooler"
+    },
+    {
+      "id": "tf-018",
+      "type": "true_false",
+      "question": "An all-in-one (AIO) liquid cooler uses a pump and a radiator.",
+      "answer": true,
+      "source": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/"
+    },
+    {
+      "id": "tf-019",
+      "type": "true_false",
+      "question": "Every tall tower air cooler fits in every ATX mid-tower case.",
+      "answer": false,
+      "source": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need"
+    },
+    {
+      "id": "tf-020",
+      "type": "true_false",
+      "question": "The CPU should be installed in its socket before a heavy air cooler is mounted.",
+      "answer": true,
+      "source": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/"
+    },
+    {
+      "id": "tf-021",
+      "type": "true_false",
+      "question": "DDR5 memory modules can be installed in DDR4 memory slots.",
+      "answer": false,
+      "source": "https://en.wikipedia.org/wiki/DDR5_SDRAM"
+    },
+    {
+      "id": "tf-022",
+      "type": "true_false",
+      "question": "NVMe SSDs communicate with the system over the SATA interface.",
+      "answer": false,
+      "source": "https://www.pcworld.com/article/407542/best-ssds.html"
+    },
+    {
+      "id": "tf-023",
+      "type": "true_false",
+      "question": "An all-in-one (AIO) liquid cooler has no pump.",
+      "answer": false,
+      "source": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/"
+    },
+    {
+      "id": "tf-024",
+      "type": "true_false",
+      "question": "A traditional hard disk drive (HDD) has no moving parts.",
+      "answer": false,
+      "source": "https://en.wikipedia.org/wiki/Hard_disk_drive"
+    },
+    {
+      "id": "tf-025",
+      "type": "true_false",
+      "question": "A discrete graphics card uses only system RAM and has no memory of its own.",
+      "answer": false,
+      "source": "https://www.corsair.com/us/en/explorer/diy-builder/memory/is-32gb-of-ram-overkill/"
+    },
+    {
+      "id": "mc-001",
+      "type": "multiple_choice",
+      "question": "Which component converts AC power from the wall into DC power for PC components?",
+      "options": {
+        "A": "CPU",
+        "B": "Power supply unit",
+        "C": "Memory",
+        "D": "Case fan"
+      },
+      "answer": "B",
+      "source": "https://www.pcworld.com/article/394965/how-to-set-up-your-pcs-fans-for-maximum-system-cooling.html"
+    },
+    {
+      "id": "mc-002",
+      "type": "multiple_choice",
+      "question": "Which storage device typically connects directly to an M.2 slot using the NVMe protocol?",
+      "options": {
+        "A": "2.5-inch SATA SSD",
+        "B": "3.5-inch hard drive",
+        "C": "M.2 NVMe SSD",
+        "D": "Optical drive"
+      },
+      "answer": "C",
+      "source": "https://en.wikipedia.org/wiki/NVM_Express"
+    },
+    {
+      "id": "mc-003",
+      "type": "multiple_choice",
+      "question": "Which CPU socket is used by Ryzen 7000 series desktop processors?",
+      "options": {
+        "A": "AM4",
+        "B": "LGA1700",
+        "C": "LGA1200",
+        "D": "AM5"
+      },
+      "answer": "D",
+      "source": "https://en.wikipedia.org/wiki/Ryzen"
+    },
+    {
+      "id": "mc-004",
+      "type": "multiple_choice",
+      "question": "Which CPU socket is used by Intel 12th Gen Core desktop processors?",
+      "options": {
+        "A": "LGA1700",
+        "B": "AM5",
+        "C": "LGA1200",
+        "D": "AM4"
+      },
+      "answer": "A",
+      "source": "https://en.wikipedia.org/wiki/Intel_Core"
+    },
+    {
+      "id": "mc-005",
+      "type": "multiple_choice",
+      "question": "Which CPU socket is used by Ryzen 5000 series desktop processors?",
+      "options": {
+        "A": "AM5",
+        "B": "AM4",
+        "C": "LGA1151",
+        "D": "LGA1700"
+      },
+      "answer": "B",
+      "source": "https://en.wikipedia.org/wiki/Ryzen"
+    },
+    {
+      "id": "mc-006",
+      "type": "multiple_choice",
+      "question": "Which motherboard form factor is the smallest?",
+      "options": {
+        "A": "ATX",
+        "B": "Micro-ATX",
+        "C": "Mini-ITX",
+        "D": "E-ATX"
+      },
+      "answer": "C",
+      "source": "https://en.wikipedia.org/wiki/ATX"
+    },
+    {
+      "id": "mc-007",
+      "type": "multiple_choice",
+      "question": "Which memory type is used by AM5 motherboards?",
+      "options": {
+        "A": "DDR3",
+        "B": "DDR4",
+        "C": "GDDR6",
+        "D": "DDR5"
+      },
+      "answer": "D",
+      "source": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/"
+    },
+    {
+      "id": "mc-008",
+      "type": "multiple_choice",
+      "question": "Which component does the 24-pin ATX power connector attach to?",
+      "options": {
+        "A": "Graphics card",
+        "B": "Motherboard",
+        "C": "Hard drive",
+        "D": "Case fan"
+      },
+      "answer": "B",
+      "source": "https://nzxt.com/en-intl/blogs/news/what-size-pc-case-do-i-need"
+    },
+    {
+      "id": "mc-009",
+      "type": "multiple_choice",
+      "question": "What is the main purpose of the CMOS battery on a motherboard?",
+      "options": {
+        "A": "Power the CPU fan",
+        "B": "Power the graphics card",
+        "C": "Retain BIOS clock and settings when the PC is unplugged",
+        "D": "Charge USB devices"
+      },
+      "answer": "C",
+      "source": "https://www.pcgamer.com/will-your-cpu-bottleneck-your-graphics-card/"
+    },
+    {
+      "id": "mc-010",
+      "type": "multiple_choice",
+      "question": "What is the purpose of thermal paste between a CPU and its cooler?",
+      "options": {
+        "A": "Electrically insulate the CPU",
+        "B": "Glue the cooler to the CPU permanently",
+        "C": "Increase the CPU clock speed",
+        "D": "Improve heat transfer by filling microscopic gaps"
+      },
+      "answer": "D",
+      "source": "https://www.techradar.com/how-to/how-to-install-a-cpu-cooler-keeping-your-processor-chill"
+    },
+    {
+      "id": "mc-011",
+      "type": "multiple_choice",
+      "question": "In what unit is CPU clock speed typically measured?",
+      "options": {
+        "A": "Watts",
+        "B": "Gigahertz",
+        "C": "Gigabytes",
+        "D": "RPM"
+      },
+      "answer": "B",
+      "source": "https://en.wikipedia.org/wiki/Central_processing_unit"
+    },
+    {
+      "id": "mc-012",
+      "type": "multiple_choice",
+      "question": "Which 80 PLUS efficiency tier is the highest among these options?",
+      "options": {
+        "A": "Bronze",
+        "B": "Titanium",
+        "C": "Gold",
+        "D": "Platinum"
+      },
+      "answer": "B",
+      "source": "https://en.wikipedia.org/wiki/80_Plus"
+    },
+    {
+      "id": "mc-013",
+      "type": "multiple_choice",
+      "question": "What does the X3D designation on an AMD Ryzen CPU refer to?",
+      "options": {
+        "A": "Triple-channel memory",
+        "B": "3D V-Cache stacked cache",
+        "C": "A third CPU chiplet",
+        "D": "A 3D rendering engine"
+      },
+      "answer": "B",
+      "source": "https://www.pcgamer.com/amd-ryzen-7-7800x3d-review-benchmarks-performance/"
+    },
+    {
+      "id": "mc-014",
+      "type": "multiple_choice",
+      "question": "Which memory overclocking profile standard was developed by AMD?",
+      "options": {
+        "A": "XMP",
+        "B": "TRIM",
+        "C": "RAID",
+        "D": "EXPO"
+      },
+      "answer": "D",
+      "source": "https://www.asus.com/us/support/faq/1042256/"
+    },
+    {
+      "id": "mc-015",
+      "type": "multiple_choice",
+      "question": "What does TDP stand for?",
+      "options": {
+        "A": "Total Data Processing",
+        "B": "Transistor Density Profile",
+        "C": "Terminal Display Protocol",
+        "D": "Thermal Design Power"
+      },
+      "answer": "D",
+      "source": "https://en.wikipedia.org/wiki/Thermal_design_power"
+    },
+    {
+      "id": "mc-016",
+      "type": "multiple_choice",
+      "question": "Which tool is most commonly needed to mount PC components in a case?",
+      "options": {
+        "A": "Soldering iron",
+        "B": "Hammer",
+        "C": "Phillips screwdriver",
+        "D": "Multimeter-only setup"
+      },
+      "answer": "C",
+      "source": "https://www.pcworld.com/article/394965/how-to-set-up-your-pcs-fans-for-maximum-system-cooling.html"
+    },
+    {
+      "id": "mc-017",
+      "type": "multiple_choice",
+      "question": "Which storage type typically has the lowest access latency?",
+      "options": {
+        "A": "NVMe SSD",
+        "B": "Hard disk drive",
+        "C": "Optical disc",
+        "D": "Tape drive"
+      },
+      "answer": "A",
+      "source": "https://en.wikipedia.org/wiki/NVM_Express"
+    },
+    {
+      "id": "mc-018",
+      "type": "multiple_choice",
+      "question": "Which type of cooler uses a pump to circulate coolant?",
+      "options": {
+        "A": "Passive heatsink",
+        "B": "All-in-one (AIO) liquid cooler",
+        "C": "Heat-pipe tower air cooler",
+        "D": "Thermal pad"
+      },
+      "answer": "B",
+      "source": "https://edgeup.asus.com/2026/air-cooling-vs-aio-liquid-cooling-which-cpu-cooler-is-right-for-your-build/"
+    },
+    {
+      "id": "mc-019",
+      "type": "multiple_choice",
+      "question": "Why should two matching RAM modules be installed in the motherboard's recommended slots?",
+      "options": {
+        "A": "To double the CPU core count",
+        "B": "To enable dual-channel memory operation",
+        "C": "To make the PC quieter",
+        "D": "To disable XMP"
+      },
+      "answer": "B",
+      "source": "https://www.pcworld.com/article/394794/how-to-enable-xmp-to-run-your-ram-at-full-speed.html"
+    },
+    {
+      "id": "mc-020",
+      "type": "multiple_choice",
+      "question": "Which component's main job is to render graphics and output them to a display?",
+      "options": {
+        "A": "PSU",
+        "B": "Chassis fan",
+        "C": "GPU",
+        "D": "CMOS battery"
+      },
+      "answer": "C",
+      "source": "https://en.wikipedia.org/wiki/Graphics_processing_unit"
+    },
+    {
+      "id": "mc-021",
+      "type": "multiple_choice",
+      "question": "What did the ATX 3.0 power supply standard add?",
+      "options": {
+        "A": "Support for DDR5 memory",
+        "B": "A built-in SSD",
+        "C": "Native support for the 12VHPWR connector",
+        "D": "Wireless power delivery"
+      },
+      "answer": "C",
+      "source": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/"
+    },
+    {
+      "id": "mc-022",
+      "type": "multiple_choice",
+      "question": "Which memory type do Intel LGA1700 motherboards use?",
+      "options": {
+        "A": "DDR3 only",
+        "B": "DDR5 only on every board",
+        "C": "Neither DDR4 nor DDR5",
+        "D": "DDR4 or DDR5, depending on the specific board"
+      },
+      "answer": "D",
+      "source": "https://evezone.evetech.co.za/deep-dives/ddr5-vs-older-memory-standards-on-am5-motherboards-for-gaming-creation-and/"
+    },
+    {
+      "id": "mc-023",
+      "type": "multiple_choice",
+      "question": "In what unit is monitor refresh rate measured?",
+      "options": {
+        "A": "Watts",
+        "B": "Hertz",
+        "C": "Pixels",
+        "D": "Decibels"
+      },
+      "answer": "B",
+      "source": "https://en.wikipedia.org/wiki/Refresh_rate"
+    }
+  ]
+}
