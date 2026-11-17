@@ -839,6 +839,51 @@ class KnowledgeBaseAdminTests(TestCase):
         self.assertEqual(response.json()['chunk_count'], 0)
         self.assertTrue(KnowledgeSource.objects.filter(pk=source.pk).exists())
 
+    def test_superuser_can_delete_an_individual_chunk_in_admin(self):
+        self.staff.is_superuser = True
+        self.staff.save(update_fields=['is_superuser'])
+        self.client.force_login(self.staff)
+        source = KnowledgeSource.objects.create(
+            title='Guide',
+            source_type='web',
+            location='https://example.com/chunk-delete-guide',
+        )
+        chunk = DocumentChunk.objects.create(
+            source=source,
+            position=0,
+            content='Incorrect indexed content',
+        )
+
+        response = self.client.post(
+            reverse('admin:chat_documentchunk_delete', args=[chunk.pk]),
+            {'post': 'yes'},
+        )
+
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(DocumentChunk.objects.filter(pk=chunk.pk).exists())
+        self.assertTrue(KnowledgeSource.objects.filter(pk=source.pk).exists())
+
+    def test_staff_without_delete_permission_cannot_delete_chunk(self):
+        self.client.force_login(self.staff)
+        source = KnowledgeSource.objects.create(
+            title='Protected Guide',
+            source_type='web',
+            location='https://example.com/protected-guide',
+        )
+        chunk = DocumentChunk.objects.create(
+            source=source,
+            position=0,
+            content='Protected indexed content',
+        )
+
+        response = self.client.post(
+            reverse('admin:chat_documentchunk_delete', args=[chunk.pk]),
+            {'post': 'yes'},
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(DocumentChunk.objects.filter(pk=chunk.pk).exists())
+
     @patch('chat.views.knowledge_base.reload_knowledge_base')
     def test_staff_can_reload_through_api(self, reload_mock):
         reload_mock.return_value = {
