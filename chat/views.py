@@ -16,11 +16,13 @@ MAX_MESSAGE_LENGTH = 2000
 MAX_HISTORY_CHARS = 200_000
 RETRIEVAL_LIMIT = 5  # dataset chunks passed to the model per question
 
+# Questions from chat/evaluation_questions.json (mc-003, mc-007, mc-010,
+# mc-019) that the dataset is known to answer, so each one returns cited sources.
 SUGGESTIONS = [
-    'What GPU fits a $1,200 build for 1440p gaming?',
-    'Is a 650W PSU enough for an RTX 4070 and a Ryzen 7?',
-    'DDR4 or DDR5 for a new AM5 build?',
-    'My PC powers on but shows no display. What should I check?',
+    'Which CPU socket do Ryzen 7000 series processors use?',
+    'What type of memory do AM5 motherboards use?',
+    'What is thermal paste for, and why does it go between the CPU and cooler?',
+    "Why should two RAM sticks go in the motherboard's recommended slots?",
 ]
 
 
