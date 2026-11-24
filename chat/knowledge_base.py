@@ -29,8 +29,8 @@ FETCH_TIMEOUT_SECONDS = 10
 # Kept modest: some sites drop connections when hit with many requests at once.
 MAX_PARALLEL_FETCHES = 4
 MAX_DOCUMENT_BYTES = 6_000_000
-CHUNK_SIZE = 1_000
-CHUNK_OVERLAP = 150
+CHUNK_SIZE = 2_000
+CHUNK_OVERLAP = 250
 DEFAULT_RELOAD_BUDGET_SECONDS = 25
 # Filler words ignored by retrieve(); they match almost every chunk.
 STOPWORDS = frozenset(

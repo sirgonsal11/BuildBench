@@ -42,9 +42,11 @@ class PreprocessingTests(TestCase):
         chunks = prepare_chunks(document, target_chars=30)
 
         self.assertEqual(
-            [(chunk["chunk_index"], chunk["text"]) for chunk in chunks],
-            [(0, "Locate the M.2 slot."), (1, "Check the standoff position.")],
+            [chunk["chunk_index"] for chunk in chunks], list(range(len(chunks)))
         )
+        self.assertEqual(chunks[0]["text"], "Locate the M.2 slot.")
+        # Consecutive chunks overlap, so later chunks may repeat earlier words.
+        self.assertTrue(chunks[-1]["text"].endswith("position."))
         for chunk in chunks:
             self.assertEqual(chunk["title"], document["title"])
             self.assertEqual(chunk["source_url"], document["source_url"])

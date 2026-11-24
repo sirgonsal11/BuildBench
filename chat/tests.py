@@ -338,7 +338,7 @@ class KnowledgeBaseServiceTests(TestCase):
         result = knowledge_base.reload_knowledge_base(
             loaders={
                 'web': lambda source: (
-                    'GPU compatibility and power supply guidance. ' * 40
+                    'GPU compatibility and power supply guidance. ' * 100
                 ),
             },
         )
