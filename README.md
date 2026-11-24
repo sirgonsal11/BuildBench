@@ -24,8 +24,8 @@ Get a Gemini API key at https://aistudio.google.com/apikey and set
 ## How it works (RAG)
 
 1. **Load (admin):** an admin lists web pages as *sources*. On reload, each page
-   is downloaded, stripped of HTML, cleaned and cut into ~1,000-character
-   *chunks* (150 overlap), which are stored in the database.
+   is downloaded, stripped of HTML, cleaned and cut into ~2,000-character
+   *chunks* (250 overlap), which are stored in the database.
 2. **Retrieve:** for each question, `knowledge_base.retrieve()` scores every
    chunk by keyword matches (ignoring filler words like "the") and keeps the
    top 5. The search query is the question plus the previous user question, so

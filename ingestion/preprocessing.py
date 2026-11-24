@@ -14,49 +14,70 @@ def clean_text(text: str) -> str:
     cleaned = "\n".join(lines).strip()
     return re.sub(r"\n{3,}", "\n\n", cleaned)
 
-def split_passages(text: str, size: int = 1000, overlap: int = 150) -> list[str]:
-    """Split cleaned text at line boundaries and wrap oversized lines."""
+def _find_cut(text: str, start: int, limit: int, min_cut: int) -> int:
+    """Best cut in (min_cut, limit]: paragraph, then sentence, then whitespace.
+
+    Returns -1 when the window holds no break (caller hard-splits).
+    """
+    # Paragraph/sentence breaks must still leave a reasonably full chunk.
+    floor = max(min_cut, start + (limit - start) // 2)
+    cut = text.rfind("
+
+", floor, limit)
+    if cut != -1:
+        return cut
+    best = -1
+    for mark in (". ", "? ", "! "):
+        pos = text.rfind(mark, floor, limit)
+        if pos != -1:
+            best = max(best, pos + 1)  # keep the punctuation in this chunk
+    if best != -1:
+        return best
+    for pos in range(limit, min_cut, -1):
+        if text[pos - 1].isspace() or (pos < len(text) and text[pos].isspace()):
+            return pos
+    return -1
+
+
+def split_passages(text: str, size: int = 2000, overlap: int = 250) -> list[str]:
+    """Split text into overlapping, boundary-aware passages.
+
+    Prefers paragraph breaks, then sentence endings, then whitespace, and
+    hard-splits only a block with no break inside ``size`` characters. The
+    window always advances, so the loop terminates.
+    """
     if size < 1 or not 0 <= overlap < size:
         raise ValueError("Require size > 0 and 0 <= overlap < size.")
 
+    text = text.strip()
     passages = []
-    current = ""
-    wrapper = TextWrapper(width=size, break_on_hyphens=False)
+    start = 0
+    length = len(text)
 
-    for line in text.splitlines(keepends=True):
-        if len(line.rstrip("\r\n")) > size:
-            if current.strip():
-                passages.append(current.strip())
-            current = ""
-
-            # A single paragraph may be longer than an entire passage.
-            remainder = line.rstrip("\r\n")
-            while len(remainder) > size:
-                part = wrapper.wrap(remainder[:size + 1])[0]
-                passages.append(part)
-                advance = len(part)
-                if overlap:
-                    boundary = part.find(" ", max(1, len(part) - overlap))
-                    if boundary >= 0:
-                        advance = boundary + 1
-                remainder = remainder[advance:].lstrip()
-            current = remainder + "\n"
-            continue
-
-        if current.strip() and len(current) + len(line.rstrip("\r\n")) > size:
-            passage = current.strip()
+    while start < length:
+        end = min(start + size, length)
+        if end < length:
+            cut = _find_cut(text, start, end, start + overlap + 1)
+            if cut != -1:
+                end = cut
+        passage = text[start:end].strip()
+        if passage:
             passages.append(passage)
-            previous_line = passage.splitlines()[-1] + "\n"
-            current = previous_line if len(previous_line) + len(line.rstrip("\r\n")) <= size else ""
+        if end >= length:
+            break
 
-        current += line
-
-    if current.strip():
-        passages.append(current.strip())
+        next_start = end - overlap
+        # Begin the overlap at a word boundary rather than mid-word.
+        while next_start < end and not text[next_start - 1].isspace():
+            next_start += 1
+        if next_start >= end:
+            next_start = end - overlap
+        start = max(next_start, start + 1)
 
     return passages
 
-def prepare_chunks(document: dict[str, str], target_chars: int = 1000) -> list[dict]:
+
+def prepare_chunks(document: dict[str, str], target_chars: int = 2000) -> list[dict]:
     """Clean and chunk a document while preserving its citation."""
     if target_chars < 1:
         raise ValueError("target_chars must be positive.")
@@ -68,7 +89,7 @@ def prepare_chunks(document: dict[str, str], target_chars: int = 1000) -> list[d
     passages = split_passages(
         text,
         size=target_chars,
-        overlap=min(150, target_chars - 1),
+        overlap=min(250, target_chars - 1),
     )
 
     return [
