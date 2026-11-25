@@ -5,8 +5,10 @@ knowledge-base models directly. The storage and retrieval implementation can
 then be replaced without changing those callers.
 """
 
+import logging
 import re
 import socket
+import threading
 import time
 from concurrent.futures import ALL_COMPLETED, FIRST_EXCEPTION, ThreadPoolExecutor, wait
 from datetime import timedelta
@@ -18,6 +20,8 @@ from django.conf import settings
 from django.db import transaction
 from django.urls import reverse
 from django.utils import timezone
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 
 from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
 from ingestion.readers import parse_article
@@ -488,21 +492,83 @@ def _load_sources(sources, loaders, deadline, budget, skip_failures=True):
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-def retrieve(query, limit=5):
-    """Return a storage-agnostic retrieval result for future chat stories."""
-    limit = max(1, min(int(limit), 20))
-    terms = {term.lower() for term in re.findall(r'[\w-]{2,}', query)} - STOPWORDS
-    if not terms:
+MAX_RETRIEVAL_RESULTS = 20
+logger = logging.getLogger(__name__)
+_TFIDF_TOKEN = r'(?u)\b\w[\w.+-]*\w\b'  # keeps tokens like "DDR5", "M.2", "PCIe-4"
+_tfidf_cache = {'key': None, 'index': None}
+_tfidf_lock = threading.Lock()
+
+
+class _TfidfIndex:
+    def __init__(self, vectorizer, matrix):
+        self.vectorizer = vectorizer
+        self.matrix = matrix
+
+
+def _tfidf_index(chunks):
+    """Fit TF-IDF on the stored chunk texts (cached until the texts change)."""
+    key = hash(tuple(chunk.content for chunk in chunks))
+    with _tfidf_lock:
+        if _tfidf_cache['key'] == key:
+            return _tfidf_cache['index']
+        vectorizer = TfidfVectorizer(
+            lowercase=True,
+            token_pattern=_TFIDF_TOKEN,
+            stop_words=sorted(STOPWORDS),
+            ngram_range=(1, 2),  # phrases like "ram slots" outrank scattered words
+            sublinear_tf=True,   # repeated words don't swamp the score
+        )
+        try:
+            matrix = vectorizer.fit_transform([chunk.content for chunk in chunks])
+        except ValueError:
+            # Empty vocabulary (e.g. every chunk is only stopwords/punctuation).
+            vectorizer = TfidfVectorizer(token_pattern=r'(?u)\b\w+\b')
+            matrix = vectorizer.fit_transform(['placeholder'])
+        index = _TfidfIndex(vectorizer, matrix)
+        _tfidf_cache.update(key=key, index=index)
+        return index
+
+
+def _log_retrieval(query, count, started):
+    elapsed_ms = (time.perf_counter() - started) * 1000
+    logger.info('retrieval: %.1f ms, %d chunks, query=%r', elapsed_ms, count, query[:80])
+
+
+def retrieve(query, limit=MAX_RETRIEVAL_RESULTS):
+    """Rank stored chunks against ``query`` by TF-IDF cosine similarity.
+
+    Returns at most ``limit`` (max 20) dicts, best first, each with the
+    existing citation metadata and a float ``score``. Empty queries, an empty
+    knowledge base and queries with no vocabulary overlap return ``[]``.
+    """
+    started = time.perf_counter()
+    limit = max(1, min(int(limit), MAX_RETRIEVAL_RESULTS))
+    query = (query or '').strip()
+    if not query:
         return []
 
-    matches = []
-    chunks = DocumentChunk.objects.select_related('source').all()
-    for chunk in chunks:
-        content_lower = chunk.content.lower()
-        score = sum(content_lower.count(term) for term in terms)
-        if score:
-            matches.append((score, chunk))
-    matches.sort(key=lambda item: (-item[0], item[1].pk))
+    chunks = list(DocumentChunk.objects.select_related('source').order_by('pk'))
+    if not chunks:
+        return []
+
+    index = _tfidf_index(chunks)
+    try:
+        query_vector = index.vectorizer.transform([query])
+    except ValueError:  # pragma: no cover - defensive; transform rarely raises
+        return []
+    if query_vector.nnz == 0:
+        # No query term appears in the corpus vocabulary.
+        _log_retrieval(query, 0, started)
+        return []
+
+    scores = cosine_similarity(query_vector, index.matrix).ravel()
+    # Highest score first; ties broken by chunk order for stable results.
+    ranked = sorted(
+        (i for i in range(len(chunks)) if scores[i] > 0),
+        key=lambda i: (-scores[i], chunks[i].pk),
+    )[:limit]
+    matches = [(float(scores[i]), chunks[i]) for i in ranked]
+    _log_retrieval(query, len(matches), started)
 
     return [
         {

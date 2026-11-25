@@ -7,3 +7,4 @@ pypdf>=7.0,<8
 dj-database-url>=2.3
 psycopg[binary]>=3.2
 django-storages[s3]>=1.14
+scikit-learn>=1.5

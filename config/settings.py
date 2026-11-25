@@ -136,8 +136,32 @@ DATABASES = {
 # Gemini API (https://aistudio.google.com/apikey). The key is read from the environment
 # or from a gitignored .env file in the project root; never commit it.
 GEMINI_API_KEY = os.environ.get('GEMINI_API_KEY', '').strip()
+
+
+def _gemini_key_pool():
+    """Every configured Gemini key, in order, without duplicates.
+
+    Any mix works, so the pool can be any size (including one key):
+    ``GEMINI_API_KEY``, ``GEMINI_API_KEYS`` (comma/space/newline separated) and
+    numbered ``GEMINI_API_KEY_2``, ``GEMINI_API_KEY_3``, ...
+    """
+    keys = [GEMINI_API_KEY]
+    keys += os.environ.get('GEMINI_API_KEYS', '').replace(',', ' ').replace(';', ' ').split()
+    numbered = sorted(
+        (int(name[len('GEMINI_API_KEY_'):]), name)
+        for name in os.environ
+        if name.startswith('GEMINI_API_KEY_') and name[len('GEMINI_API_KEY_'):].isdigit()
+    )
+    keys += [os.environ[name].strip() for _, name in numbered]
+    return list(dict.fromkeys(key for key in keys if key))
+
+
+# Calls rotate through this pool (see chat.services), so rate limits are shared.
+GEMINI_API_KEYS = _gemini_key_pool()
 GEMINI_MODEL = os.environ.get('GEMINI_MODEL', 'gemini-3.6-flash').strip()
 # Hard cap on tokens Gemini may generate per reply (includes thinking tokens).
+# Small, fast model for the pre-retrieval query rewrite (one short call per follow-up).
+GEMINI_REWRITE_MODEL = os.environ.get('GEMINI_REWRITE_MODEL', 'gemini-3.1-flash-lite').strip()
 GEMINI_MAX_OUTPUT_TOKENS = int(os.environ.get('GEMINI_MAX_OUTPUT_TOKENS', '8192'))
 
 # Upper bound on one knowledge-base reload, which runs inside a web request.
@@ -229,4 +253,12 @@ MAILERS = {
     'default': {
         'BACKEND': 'django.core.mail.backends.console.EmailBackend',
     },
+}
+
+# Show the app's INFO lines (routing decisions, retrieval latency) in the console.
+LOGGING = {
+    'version': 1,
+    'disable_existing_loggers': False,
+    'handlers': {'console': {'class': 'logging.StreamHandler'}},
+    'loggers': {'chat': {'handlers': ['console'], 'level': 'INFO'}},
 }
