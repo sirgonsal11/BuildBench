@@ -124,10 +124,16 @@ class TopicsPageTests(TestCase):
 class SendMessageTests(TestCase):
     url = reverse('chat:send_message')
 
+    def setUp(self):
+        # Routing makes its own Gemini call; keep these tests focused on the reply call.
+        patcher = patch('chat.views.route_query', side_effect=lambda m, h=(): ('DEFAULT', 'NEW', m))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def post(self, body):
         return self.client.post(self.url, data=body, content_type='application/json')
 
-    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='test-model', GEMINI_MAX_OUTPUT_TOKENS=64)
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'], GEMINI_MODEL='test-model', GEMINI_MAX_OUTPUT_TOKENS=64)
     @patch('chat.services.urllib.request.urlopen')
     def test_returns_gemini_reply_with_token_usage(self, urlopen_mock):
         urlopen_mock.return_value = _gemini_response(
@@ -155,7 +161,7 @@ class SendMessageTests(TestCase):
             },
         )
 
-    @override_settings(GEMINI_API_KEY='test-key')
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'])
     @patch('chat.services.urllib.request.urlopen')
     def test_previous_turns_are_sent_to_gemini_as_context(self, urlopen_mock):
         urlopen_mock.return_value = _gemini_response('ok', 1, 1)
@@ -175,7 +181,7 @@ class SendMessageTests(TestCase):
             ],
         )
 
-    @override_settings(GEMINI_API_KEY='test-key')
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'])
     @patch('chat.services.urllib.request.urlopen')
     def test_dataset_chunks_ground_the_prompt_and_become_sources(self, urlopen_mock):
         urlopen_mock.return_value = _gemini_response('Yes, 650W works [1].', 5, 5)
@@ -237,13 +243,13 @@ class SendMessageTests(TestCase):
             response = self.post(json.dumps({'message': 'hi', 'history': bad}))
             self.assertEqual(response.status_code, 400)
 
-    @override_settings(GEMINI_API_KEY='')
+    @override_settings(GEMINI_API_KEY='', GEMINI_API_KEYS=[])
     def test_missing_api_key_gives_clear_error(self):
         response = self.post(json.dumps({'message': 'hi'}))
         self.assertEqual(response.status_code, 500)
         self.assertIn('GEMINI_API_KEY', response.json()['error'])
 
-    @override_settings(GEMINI_API_KEY='test-key')
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'])
     @patch('chat.services.urllib.request.urlopen')
     def test_gemini_rate_limit_is_reported(self, urlopen_mock):
         urlopen_mock.side_effect = urllib.error.HTTPError(
@@ -254,7 +260,7 @@ class SendMessageTests(TestCase):
         self.assertEqual(response.status_code, 429)
         self.assertIn('Rate limit reached for model', response.json()['error'])
 
-    @override_settings(GEMINI_API_KEY='test-key')
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'])
     @patch('chat.services.urllib.request.urlopen')
     def test_network_failure_is_reported(self, urlopen_mock):
         urlopen_mock.side_effect = urllib.error.URLError('offline')
@@ -262,7 +268,7 @@ class SendMessageTests(TestCase):
         self.assertEqual(response.status_code, 502)
         self.assertIn('Could not reach Gemini', response.json()['error'])
 
-    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='slow-model')
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'], GEMINI_MODEL='slow-model')
     @patch('chat.services.urllib.request.urlopen')
     def test_slow_gemini_is_reported_as_a_timeout_not_a_connection_problem(self, urlopen_mock):
         import socket
@@ -281,7 +287,7 @@ class SendMessageTests(TestCase):
                 self.assertIn('slow-model', message)
                 self.assertNotIn('connection', message)
 
-    @override_settings(GEMINI_API_KEY='test-key', GEMINI_MODEL='busy-model')
+    @override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'], GEMINI_MODEL='busy-model')
     @patch('chat.services.urllib.request.urlopen')
     def test_overloaded_gemini_says_so(self, urlopen_mock):
         urlopen_mock.side_effect = urllib.error.HTTPError(
@@ -338,7 +344,7 @@ class KnowledgeBaseServiceTests(TestCase):
         result = knowledge_base.reload_knowledge_base(
             loaders={
                 'web': lambda source: (
-                    'GPU compatibility and power supply guidance. ' * 40
+                    'GPU compatibility and power supply guidance. ' * 100
                 ),
             },
         )
@@ -475,7 +481,7 @@ class KnowledgeBaseServiceTests(TestCase):
         )
 
     def test_reload_repeats_previous_instruction_at_chunk_boundary(self):
-        intro = "Background on memory installation. " * 21
+        intro = "Background on memory installation. " * 50
         instruction = (
             "Keep the motherboard manual open while installing memory. "
             "The manual identifies the recommended slots for two modules "
@@ -497,7 +503,7 @@ class KnowledgeBaseServiceTests(TestCase):
         )
         self.assertEqual(len(chunks), 2)
         self.assertTrue(chunks[0].content.endswith(instruction))
-        self.assertTrue(chunks[1].content.startswith(instruction + "\n" + follow_up))
+        self.assertIn(instruction + "\n" + follow_up, chunks[1].content)
 
     def test_pdf_source_retains_uploaded_file_for_reload(self):
         buffer = BytesIO()
@@ -1218,9 +1224,15 @@ class PartialReloadTests(TestCase):
         self.assertEqual(reload_mock.call_args.kwargs, {'budget': 600})
 
 
-@override_settings(GEMINI_API_KEY='test-key')
+@override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'])
 class GeminiReplyEdgeCaseTests(TestCase):
     url = reverse('chat:send_message')
+
+    def setUp(self):
+        # Routing makes its own Gemini call; keep these tests focused on the reply call.
+        patcher = patch('chat.views.route_query', side_effect=lambda m, h=(): ('DEFAULT', 'NEW', m))
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def ask(self, history=None):
         body = {'message': 'Which PSU?'}
@@ -1576,3 +1588,346 @@ class EvaluateChatCommandTests(TestCase):
             call_command('evaluate_chat', file=question_file, delay=0, stdout=io.StringIO())
 
         self.assertEqual(len(generate_reply.call_args.args[0]), MAX_MESSAGE_LENGTH)
+
+
+class TfidfRetrievalTests(TestCase):
+    def setUp(self):
+        self.source = KnowledgeSource.objects.create(
+            title='Guide', source_type='web', location='https://example.com/g'
+        )
+
+    def _chunks(self, texts):
+        for i, text in enumerate(texts):
+            DocumentChunk.objects.create(source=self.source, position=i, content=text)
+
+    def test_empty_knowledge_base_and_blank_queries_return_nothing(self):
+        self.assertEqual(knowledge_base.retrieve('DDR5 memory'), [])
+        self._chunks(['DDR5 memory slots'])
+        for query in ('', '   ', None):
+            self.assertEqual(knowledge_base.retrieve(query), [])
+
+    def test_query_without_vocabulary_overlap_returns_nothing(self):
+        self._chunks(['DDR5 memory slots', 'Power supply wattage'])
+        self.assertEqual(knowledge_base.retrieve('zzzqqq xylophone'), [])
+
+    def test_ranks_by_similarity_and_caps_at_twenty(self):
+        self._chunks(['GPU power connectors'] + [f'DDR5 memory guide {i}' for i in range(30)])
+        matches = knowledge_base.retrieve('DDR5 memory guide')
+        self.assertEqual(len(matches), 20)
+        scores = [m['score'] for m in matches]
+        self.assertEqual(scores, sorted(scores, reverse=True))
+        self.assertEqual(knowledge_base.retrieve('GPU power')[0]['content'], 'GPU power connectors')
+        self.assertEqual(len(knowledge_base.retrieve('DDR5', limit=3)), 3)
+
+    def test_results_keep_citation_metadata(self):
+        self._chunks(['DDR5 memory slots'])
+        match = knowledge_base.retrieve('DDR5')[0]
+        for key in ('chunk_id', 'source_id', 'content', 'source_title', 'source_url', 'source_link'):
+            self.assertIn(key, match)
+        self.assertEqual(match['source_url'], 'https://example.com/g')
+
+    def test_index_refreshes_when_chunks_change(self):
+        self._chunks(['DDR5 memory slots'])
+        self.assertEqual(knowledge_base.retrieve('storage'), [])
+        DocumentChunk.objects.create(
+            source=self.source, position=1, content='NVMe storage drives'
+        )
+        self.assertEqual(len(knowledge_base.retrieve('storage')), 1)
+
+
+@override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'])
+class QueryRouterTests(TestCase):
+    history = [
+        {'role': 'user', 'content': 'When is the course drop deadline?'},
+        {'role': 'assistant', 'content': 'The drop deadline is in week 8 [1].'},
+    ]
+
+    def route(self, message, model_text, history=None):
+        from .services import route_query
+        with patch('chat.services._call_rewriter', return_value=model_text) as call:
+            result = route_query(message, self.history if history is None else history)
+        return result, call
+
+    def system_text_for(self, category):
+        from .services import generate_reply
+        with patch('chat.services.urllib.request.urlopen') as urlopen_mock:
+            urlopen_mock.return_value = _raw_gemini_response({
+                'candidates': [{'content': {'parts': [{'text': 'ok'}]}, 'finishReason': 'STOP'}],
+                'usageMetadata': {'promptTokenCount': 1, 'candidatesTokenCount': 1},
+            })
+            generate_reply('hi', [], [], category=category)
+        sent = json.loads(urlopen_mock.call_args.args[0].data)
+        return sent['systemInstruction']['parts'][0]['text']
+
+    def test_shipped_categories_file_is_valid_and_has_no_default(self):
+        from .services import load_categories
+        categories = load_categories()
+        self.assertEqual(set(categories), {'FACTUAL', 'EXPLANATION', 'CREATIVE'})
+        self.assertNotIn('DEFAULT', categories)
+        for info in categories.values():
+            self.assertTrue(info['description'] and info['system_prompt'])
+
+    def test_factual_query_routes_and_injects_its_system_prompt(self):
+        from .services import DEFAULT_PROMPT, GROUNDING_RULES, load_categories
+        message = 'Which socket does Ryzen 7000 use?'
+        result, _ = self.route(message, 'FACTUAL | NEW | something else', history=[])
+        self.assertEqual(result, ('FACTUAL', 'NEW', message))
+        text = self.system_text_for(result[0])
+        self.assertIn(load_categories()['FACTUAL']['system_prompt'], text)
+        self.assertIn(GROUNDING_RULES, text)  # citations stay guaranteed
+        self.assertNotIn(DEFAULT_PROMPT, text)
+
+    def test_follow_up_clarification_routes_to_explanation_with_rewritten_query(self):
+        result, _ = self.route(
+            'Can you clarify that?', 'EXPLANATION | FOLLOW_UP | clarify course drop deadline policy'
+        )
+        self.assertEqual(result, ('EXPLANATION', 'FOLLOW_UP', 'clarify course drop deadline policy'))
+
+    def test_creative_query_routes_to_creative(self):
+        message = 'Give me ideas for a white quiet gaming build'
+        result, _ = self.route(message, 'CREATIVE | NEW | x')
+        self.assertEqual(result, ('CREATIVE', 'NEW', message))
+        from .services import load_categories
+        self.assertIn(load_categories()['CREATIVE']['system_prompt'], self.system_text_for('CREATIVE'))
+
+    def test_none_or_unrecognised_category_falls_back_to_default_prompt(self):
+        from .services import DEFAULT_PROMPT
+        for model_text in ('NONE | NEW | hello', 'POETRY | NEW | hello', 'DEFAULT | NEW | hello'):
+            with self.subTest(model_text=model_text):
+                result, _ = self.route('hello', model_text, history=[])
+                self.assertEqual(result, ('DEFAULT', 'NEW', 'hello'))
+        self.assertTrue(self.system_text_for('DEFAULT').startswith(DEFAULT_PROMPT))
+        self.assertTrue(self.system_text_for(None).startswith(DEFAULT_PROMPT))
+
+    def test_missing_empty_or_malformed_categories_file_falls_back_safely(self):
+        import tempfile
+        from pathlib import Path
+        from . import services
+        bad_files = {
+            'missing': None,
+            'empty': '',
+            'malformed': '{"FACTUAL": {"description": ',
+            'not_an_object': '[1, 2, 3]',
+            'bad_entries': '{"FACTUAL": "text", "EXPLANATION": {"description": "d"}, '
+                           '"CREATIVE": {"system_prompt": "p"}}',
+        }
+        with tempfile.TemporaryDirectory() as folder:
+            for name, content in bad_files.items():
+                path = Path(folder) / f'{name}.json'
+                if content is not None:
+                    path.write_text(content, encoding='utf-8')
+                with self.subTest(name=name), patch.object(services, 'CATEGORIES_PATH', path):
+                    self.assertEqual(services.load_categories(), {})
+                    result, _ = self.route('Which socket?', 'FACTUAL | NEW | x', history=[])
+                    self.assertEqual(result, ('DEFAULT', 'NEW', 'Which socket?'))
+                    self.assertTrue(self.system_text_for('FACTUAL').startswith(services.DEFAULT_PROMPT))
+
+    def test_default_is_reserved_and_one_bad_entry_does_not_hide_the_good_ones(self):
+        import tempfile
+        from pathlib import Path
+        from . import services
+        content = json.dumps({
+            'DEFAULT': {'description': 'd', 'system_prompt': 'hijack'},
+            'good': {'description': 'a rule', 'system_prompt': 'be good'},
+            'bad': {'description': 'no prompt'},
+        })
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'c.json'
+            path.write_text(content, encoding='utf-8')
+            self.assertEqual(
+                services.load_categories(path),
+                {'GOOD': {'description': 'a rule', 'system_prompt': 'be good'}},
+            )
+
+    def test_router_runs_on_the_first_turn_and_keeps_the_raw_query(self):
+        result, call = self.route('Which PSU?', 'FACTUAL | FOLLOW_UP | invented words', history=[])
+        call.assert_called_once()
+        self.assertEqual(result, ('FACTUAL', 'NEW', 'Which PSU?'))
+
+    def test_new_query_never_carries_earlier_keywords(self):
+        result, _ = self.route('How do I mount a cooler?', 'CREATIVE | NEW | course drop deadline cooler')
+        self.assertEqual(result, ('CREATIVE', 'NEW', 'How do I mount a cooler?'))
+
+    def test_hybrid_merges_subject_and_new_angle(self):
+        result, _ = self.route(
+            'What about during the summer semester?',
+            'FACTUAL | HYBRID | course drop deadline policy summer semester',
+        )
+        self.assertEqual(result, ('FACTUAL', 'HYBRID', 'course drop deadline policy summer semester'))
+
+    def test_parsing_is_forgiving_about_case_spacing_and_missing_pipes(self):
+        cases = {
+            '  factual | follow-up |  clarify   deadline  ': ('FACTUAL', 'FOLLOW_UP', 'clarify deadline'),
+            'FACTUAL | follow up | a | b': ('FACTUAL', 'FOLLOW_UP', 'a | b'),
+            'FOLLOW_UP | clarify deadline': ('DEFAULT', 'FOLLOW_UP', 'clarify deadline'),
+            'FACTUAL | clarify deadline': ('FACTUAL', 'NEW', 'Why?'),
+            'FACTUAL': ('FACTUAL', 'NEW', 'Why?'),
+            'FACTUAL | FOLLOW_UP |   ': ('FACTUAL', 'NEW', 'Why?'),
+            'FACTUAL | MAYBE | x': ('FACTUAL', 'NEW', 'Why?'),
+            'no separators at all': ('DEFAULT', 'NEW', 'Why?'),
+            '': ('DEFAULT', 'NEW', 'Why?'),
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                result, _ = self.route('Why?', text)
+                self.assertEqual(result, expected)
+
+    def test_model_failure_falls_back_to_default_new_raw_query(self):
+        from .services import route_query
+        with patch('chat.services._call_rewriter', side_effect=TimeoutError('slow')):
+            self.assertEqual(route_query('Why?', self.history), ('DEFAULT', 'NEW', 'Why?'))
+
+    def test_router_prompt_lists_live_categories_and_allows_none(self):
+        from .services import build_router_prompt, load_categories
+        prompt = build_router_prompt(load_categories())
+        for name, info in load_categories().items():
+            self.assertIn(f'- {name}: {info["description"]}', prompt)
+        self.assertIn('NONE', prompt)
+        self.assertIn('never force a fit', prompt)
+        self.assertIn('always answer NONE', build_router_prompt({}))
+
+    def test_router_sees_only_last_two_messages_with_deterministic_settings(self):
+        from .services import _call_rewriter, route_query
+        long_history = [
+            {'role': 'user' if i % 2 == 0 else 'assistant', 'content': f'msg{i}'} for i in range(6)
+        ]
+        with patch('chat.services._call_rewriter', return_value='NONE | NEW | q') as call:
+            route_query('q', long_history)
+        prompt = call.call_args.args[0]
+        self.assertIn('msg4', prompt)
+        self.assertIn('msg5', prompt)
+        self.assertNotIn('msg3', prompt)
+        with patch('chat.services.urllib.request.urlopen') as urlopen_mock:
+            urlopen_mock.return_value = _raw_gemini_response(
+                {'candidates': [{'content': {'parts': [{'text': 'NONE | NEW | q'}]}}]}
+            )
+            _call_rewriter('x')
+        config = json.loads(urlopen_mock.call_args.args[0].data)['generationConfig']
+        self.assertEqual(config['temperature'], 0)
+        self.assertEqual(config['maxOutputTokens'], 70)
+
+    def test_view_passes_the_category_and_rewritten_query_through(self):
+        url = reverse('chat:send_message')
+        with patch('chat.views.route_query', return_value=('EXPLANATION', 'FOLLOW_UP', 'ddr5 slots')), \
+                patch('chat.views.knowledge_base.retrieve', return_value=[]) as retrieve, \
+                patch('chat.views.generate_reply', return_value={'reply': 'ok', 'sources': []}) as reply:
+            self.client.post(
+                url, data=json.dumps({'message': 'why?', 'history': self.history}),
+                content_type='application/json',
+            )
+        self.assertEqual(retrieve.call_args.args[0], 'ddr5 slots')
+        self.assertEqual(reply.call_args.kwargs['category'], 'EXPLANATION')
+
+    def test_generation_call_gets_at_most_four_history_messages(self):
+        from .services import generate_reply, window_history
+        history = []
+        for i in range(10):
+            history.append({'role': 'user', 'content': f'q{i}', 'chunks': ['OLD CHUNK']})
+            history.append({'role': 'assistant', 'content': f'a{i}', 'chunks': ['OLD CHUNK']})
+        windowed = window_history(history)
+        self.assertEqual([t['content'] for t in windowed], ['q8', 'a8', 'q9', 'a9'])
+        self.assertTrue(all(set(t) == {'role', 'content'} for t in windowed))
+        self.assertEqual(window_history(history[:7])[0]['role'], 'user')
+        with patch('chat.services.urllib.request.urlopen') as urlopen_mock:
+            urlopen_mock.return_value = _raw_gemini_response({
+                'candidates': [{'content': {'parts': [{'text': 'ok'}]}, 'finishReason': 'STOP'}],
+                'usageMetadata': {'promptTokenCount': 1, 'candidatesTokenCount': 1},
+            })
+            generate_reply('now', history, [])
+        contents = json.loads(urlopen_mock.call_args.args[0].data)['contents']
+        self.assertEqual(len(contents), 5)  # 4 history messages + the current one
+        self.assertNotIn('OLD CHUNK', json.dumps(contents))
+
+
+class ApiKeyRotationTests(TestCase):
+    @staticmethod
+    def ok_response():
+        return _raw_gemini_response({
+            'candidates': [{'content': {'parts': [{'text': 'ok'}]}, 'finishReason': 'STOP'}],
+            'usageMetadata': {'promptTokenCount': 1, 'candidatesTokenCount': 1},
+        })
+
+    @staticmethod
+    def sent_keys(urlopen_mock):
+        return [call.args[0].get_header('X-goog-api-key') for call in urlopen_mock.call_args_list]
+
+    @override_settings(GEMINI_API_KEYS=['k1', 'k2', 'k3'])
+    def test_each_request_starts_on_the_next_key_and_wraps_around(self):
+        from . import services
+        with patch.object(services, '_key_counter', 0):
+            firsts = [services.rotated_keys()[0] for _ in range(7)]
+        self.assertEqual(firsts, ['k1', 'k2', 'k3', 'k1', 'k2', 'k3', 'k1'])
+
+    @override_settings(GEMINI_API_KEYS=['only'])
+    def test_a_single_key_works(self):
+        from . import services
+        self.assertEqual([services.rotated_keys() for _ in range(2)], [['only'], ['only']])
+
+    @override_settings(GEMINI_API_KEYS=[])
+    def test_no_keys_returns_empty(self):
+        from . import services
+        self.assertEqual(services.rotated_keys(), [])
+
+    @override_settings(GEMINI_API_KEYS=['k1', 'k2', 'k3'])
+    def test_consecutive_replies_use_different_keys(self):
+        from . import services
+        with patch.object(services, '_key_counter', 0), \
+                patch('chat.services.urllib.request.urlopen') as urlopen_mock:
+            urlopen_mock.side_effect = lambda *a, **k: self.ok_response()
+            for _ in range(3):
+                services.generate_reply('hi', [], [])
+        self.assertEqual(self.sent_keys(urlopen_mock), ['k1', 'k2', 'k3'])
+
+    @override_settings(GEMINI_API_KEYS=['k1', 'k2', 'k3'])
+    def test_rate_limited_key_is_skipped_for_the_next_one(self):
+        from . import services
+        limited = urllib.error.HTTPError('u', 429, 'Too Many', {}, io.BytesIO(b'{}'))
+        with patch.object(services, '_key_counter', 0), \
+                patch('chat.services.urllib.request.urlopen') as urlopen_mock:
+            urlopen_mock.side_effect = [limited, self.ok_response()]
+            result = services.generate_reply('hi', [], [])
+        self.assertEqual(result['reply'], 'ok')
+        self.assertEqual(self.sent_keys(urlopen_mock), ['k1', 'k2'])
+
+    @override_settings(GEMINI_API_KEYS=['k1', 'k2'])
+    def test_error_is_raised_once_every_key_is_rate_limited(self):
+        from . import services
+        def limited(*args, **kwargs):
+            return (_ for _ in ()).throw(urllib.error.HTTPError('u', 429, 'x', {}, io.BytesIO(b'{}')))
+        with patch('chat.services.urllib.request.urlopen', side_effect=limited) as urlopen_mock:
+            with self.assertRaises(services.GeminiError) as caught:
+                services.generate_reply('hi', [], [])
+        self.assertEqual(caught.exception.status, 429)
+        self.assertEqual(urlopen_mock.call_count, 2)
+
+    def test_settings_pool_accepts_any_mix_of_formats(self):
+        import importlib
+        import os
+        from config import settings as project_settings
+        env = {
+            'GEMINI_API_KEY': 'a',
+            'GEMINI_API_KEYS': 'b, c\nd',
+            'GEMINI_API_KEY_3': 'f',
+            'GEMINI_API_KEY_2': 'e',
+            'GEMINI_API_KEY_X': 'ignored',
+        }
+        no_dotenv = patch('pathlib.Path.read_text', side_effect=OSError)
+        with patch.dict(os.environ, env, clear=True), no_dotenv:
+            module = importlib.reload(project_settings)
+            self.assertEqual(module.GEMINI_API_KEYS, ['a', 'b', 'c', 'd', 'e', 'f'])
+        with patch.dict(os.environ, {'GEMINI_API_KEY': 'solo'}, clear=True), no_dotenv:
+            self.assertEqual(importlib.reload(project_settings).GEMINI_API_KEYS, ['solo'])
+        importlib.reload(project_settings)
+
+
+class ResponseCategoryTests(TestCase):
+    def test_response_includes_category_and_query_type_for_the_ui(self):
+        with patch('chat.views.route_query', return_value=('CREATIVE', 'NEW', 'build ideas')), \
+                patch('chat.views.knowledge_base.retrieve', return_value=[]), \
+                patch('chat.views.generate_reply', return_value={'reply': 'ok', 'sources': []}):
+            data = self.client.post(
+                reverse('chat:send_message'),
+                data=json.dumps({'message': 'ideas?'}),
+                content_type='application/json',
+            ).json()
+        self.assertEqual((data['category'], data['query_type']), ('CREATIVE', 'NEW'))

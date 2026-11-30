@@ -4,6 +4,8 @@ A RAG chatbot for custom PC building (CS 2340, Project 3). Django backend, plain
 
 ## Run locally
 
+Requires **Python 3.12 or newer** (Django 6); tested on 3.14.
+
 ```bash
 python3 -m venv .venv
 source .venv/bin/activate
@@ -16,33 +18,97 @@ python manage.py runserver
 
 Open http://127.0.0.1:8000. Run the tests with `python manage.py test`.
 
+On Windows (PowerShell), create and activate the environment with:
+
+```powershell
+py -3.14 -m venv .venv
+.venv\Scripts\Activate.ps1
+```
+
+The `py` launcher doesn't see conda's Python; use its full path instead, e.g.
+`& "$HOME\miniconda3\python.exe" -m venv .venv`.
+
 Get a Gemini API key at https://aistudio.google.com/apikey and set
 `GEMINI_API_KEY` in `.env` (gitignored, never commit it). Optional:
-`GEMINI_MODEL` (default `gemini-3.6-flash`) and `GEMINI_MAX_OUTPUT_TOKENS`
-(default `8192`, includes the model's thinking tokens).
+
+- `GEMINI_MODEL` (default `gemini-3.6-flash`): writes the answers.
+- `GEMINI_REWRITE_MODEL` (default `gemini-3.1-flash-lite`): the small query router.
+- `GEMINI_MAX_OUTPUT_TOKENS` (default `8192`, includes the model's thinking tokens).
+
+### Multiple API keys (rate limits)
+
+Set any number of extra keys as `GEMINI_API_KEY_2`, `GEMINI_API_KEY_3`, ... or as
+one list, `GEMINI_API_KEYS=key2,key3`. Each Gemini call starts on the next key in
+turn. The answer call also retries on the next key after HTTP 429, 401 or 403;
+the router call doesn't retry and falls back to the default route.
+Each line in `.env` needs a `NAME=value` form; a bare key on its own line is ignored.
 
 ## How it works (RAG)
 
 1. **Load (admin):** an admin lists web pages as *sources*. On reload, each page
-   is downloaded, stripped of HTML, cleaned and cut into ~1,000-character
-   *chunks* (150 overlap), which are stored in the database.
-2. **Retrieve:** for each question, `knowledge_base.retrieve()` scores every
-   chunk by keyword matches (ignoring filler words like "the") and keeps the
-   top 5. The search query is the question plus the previous user question, so
-   follow-ups still match.
-3. **Generate:** the top chunks (max ~6,000 characters), numbered by source, go
-   into Gemini's system prompt, along with the whole conversation so far. Gemini
-   is told to answer **only** from that context, to say when the dataset doesn't
-   cover a question, and to cite each source it uses as `[n]`. No search or
-   grounding tool is enabled, so it can't use the internet.
-4. **Cite:** the server returns only the dataset sources the reply actually
+   is downloaded, stripped of HTML, cleaned and cut into ~2,000-character
+   *chunks* with 250 characters of overlap, which are stored in the database.
+   Splits prefer paragraph breaks, then sentence endings, then whitespace.
+   Changing the chunking only affects the database after a reload.
+2. **Route:** one short model call (`temperature=0`, 70 output tokens) reads the
+   last two messages and the question, and returns
+   `CATEGORY | QUERY_TYPE | SEARCH_QUERY` (see *Prompt routing* below).
+3. **Retrieve:** `knowledge_base.retrieve()` ranks the chunks against the search
+   query by TF-IDF cosine similarity and returns the best 20. This matches words
+   and two-word phrases, not meaning, so synonyms are not found.
+4. **Generate:** the top chunks (max ~6,000 characters, so usually about three of
+   the 20), numbered by source, go into Gemini's system prompt with the
+   category's instructions and the last 4 plain-text messages. Gemini is told to
+   answer **only** from that context, to say when the dataset doesn't cover a
+   question, and to cite each source it uses as `[n]`. No search or grounding
+   tool is enabled, so it can't use the internet.
+5. **Cite:** the server returns only the dataset sources the reply actually
    cites (numbers that aren't in the prompt are ignored), shown under the reply.
+
+## Prompt routing (User Story 8)
+
+| `QUERY_TYPE` | Meaning | Search query |
+| --- | --- | --- |
+| `NEW` | Unrelated to earlier messages, or the first question | The question, unchanged |
+| `FOLLOW_UP` | Depends on the previous turn ("why?") | Topic keywords with pronouns resolved |
+| `HYBRID` | Same subject with a new angle or constraint | Old subject plus new keywords |
+
+The category picks the system prompt. Categories live in
+[`chat/categories.json`](chat/categories.json) (`FACTUAL`, `EXPLANATION`,
+`CREATIVE`), and you can add, edit or remove them without touching Python:
+
+```json
+"TROUBLESHOOTING": {
+  "description": "When the router should pick this category.",
+  "system_prompt": "How the assistant should answer."
+}
+```
+
+- The file is re-read on each request, so edits need no restart.
+- The grounding and citation rules (`GROUNDING_RULES` in `chat/services.py`) are
+  always appended to a category's prompt.
+- `DEFAULT_PROMPT` is hardcoded in `chat/services.py` and used when the router
+  answers `NONE` or an unknown category, the call fails, or the file is missing
+  or malformed. Entries named `DEFAULT` or `NONE` in the file are ignored.
+- Each request logs `CATEGORY`, `QUERY_TYPE` and `SEARCH_QUERY`, and the chat UI
+  shows `Type: <category>` next to the token count.
+
+These lines, and the retrieval latency, print in the `runserver` console.
+
+### Check scripts
+
+```bash
+python scripts/verify_retrieval.py       # TF-IDF against your local chunks
+python scripts/verify_query_rewrite.py   # live routing demo (calls Gemini)
+```
 
 ## Features
 
-- Chat UI with Markdown rendering, suggested questions, a token-usage line under
-  each reply, and "New conversation" (which also clears the context).
-- Whole-conversation context: earlier turns are sent with every question.
+- Chat UI with Markdown rendering, suggested questions, a token-usage line with
+  the routed category under each reply, and "New conversation" (which also clears
+  the context).
+- Bounded context: only the last 4 messages are sent with each question.
+- Intent-based prompt routing configured in `chat/categories.json`.
 - Answers grounded in the loaded dataset, with source citations from the dataset.
 - Public `/topics/` page ("What can I ask?") listing the loaded sources and a
   one-line description of each; the chat sidebar lists the same sources.
@@ -56,21 +122,26 @@ Get a Gemini API key at https://aistudio.google.com/apikey and set
 config/            project settings (.env loader, Gemini settings) and root URLs
 chat/
   views.py         chat page, topics page, POST /api/chat/, admin dashboard + APIs
-  services.py      Gemini client, context building, citation filtering
-  knowledge_base.py  sources, loading/chunking, reload, retrieve()
+  services.py      Gemini client, key rotation, query router, prompts, citations
+  categories.json  editable intent categories and their system prompts
+  knowledge_base.py  sources, loading/chunking, reload, TF-IDF retrieve()
   models.py        KnowledgeSource, DocumentChunk, KnowledgeBaseState
   admin.py         Django Admin registrations
   templates/chat/  chat page, topics page, knowledge-base dashboard
   static/chat/     app.css, chat.js
+ingestion/         page/PDF readers, text cleaning and chunking
+scripts/           retrieval and routing check scripts
 templates/base.html
 ```
 
 ### Chat API
 
 `POST /api/chat/` with `{"message": "...", "history": [{"role": "user" | "assistant", "content": "..."}]}`
-returns `{"reply": "...", "sources": [{"number": 1, "title": "...", "url": "..."}], "usage": {...}}`.
-`history` is the whole earlier conversation (oldest turns are dropped past
-200,000 characters); malformed history gets a 400. `sources` lists only the
+returns `{"reply": "...", "sources": [{"number": 1, "title": "...", "url": "..."}], "usage": {...},
+"truncated": false, "category": "FACTUAL", "query_type": "NEW"}`.
+The client may send the whole earlier conversation (oldest turns are dropped past
+200,000 characters), but only the last 4 messages reach the answer call.
+Malformed history gets a 400. `sources` lists only the
 dataset sources the reply cites with `[n]`, never internet sources.
 
 ## What can I ask? (public topics page)
@@ -125,15 +196,16 @@ models directly. Its public service boundary consists of:
 
 - `list_sources`, `add_source`, `update_source`, `remove_source`
 - `get_knowledge_base_status`, `clear_knowledge_base`, `reload_knowledge_base`
-- `retrieve(query, limit=5)`
+- `retrieve(query, limit=20)`
 
 `KnowledgeSource` uses the generic fields `source_type`, `location`, and
 `configuration`. The current `web` loader scrapes HTTP(S) pages; later ingestion
 stories can register file or API loaders without changing the reload workflow.
 Likewise, `preprocess_text` is an explicit cleaning extension point.
 
-`retrieve` currently uses a small local keyword implementation (it scans every
-chunk, which is fine for thousands of chunks, not millions) and returns
+`retrieve` uses local TF-IDF with cosine similarity (`scikit-learn`). It loads
+every chunk per query and caches the fitted index until the texts change, which
+is fine for thousands of chunks, not millions. It logs its latency in ms and returns
 stable chunk/source identifiers, content, source metadata, and a score
 (`source_url` is the chunk's own citation, e.g. a PDF page with `#page=N`;
 `source_link` is the whole document's link, used to number chat citations). Keeping
@@ -195,6 +267,7 @@ Settings read from environment variables:
 | `DJANGO_ALLOWED_HOSTS` | Comma-separated hostnames, e.g. `buildbench.onrender.com` |
 | `DJANGO_CSRF_TRUSTED_ORIGINS` | Comma-separated origins, e.g. `https://buildbench.onrender.com` |
 | `GEMINI_API_KEY` | Required. Gemini API key (set as a secret on the host) |
+| `GEMINI_API_KEY_2`, `_3`, ... / `GEMINI_API_KEYS` | Optional extra keys (any number; comma/space-separated list also works). Calls rotate through all keys and skip a rate-limited one |
 | `GEMINI_MODEL` | Optional, default `gemini-3.6-flash` |
 | `DATABASE_URL` (or `POSTGRES_URL`) | Hosted Postgres URL. Required on Vercel; local dev falls back to SQLite |
 | `KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS` | Max seconds a reload may run (default `25`); keep it below the function timeout |

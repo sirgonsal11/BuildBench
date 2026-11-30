@@ -219,7 +219,8 @@
   }
 
   function addAssistantMessage({
-    text, sources = [], usage = null, truncated = false, error = false, typing = false,
+    text, sources = [], usage = null, truncated = false, category = null, error = false,
+    typing = false,
   }) {
     const wrap = el('div', 'message message-assistant' + (error ? ' message-error' : ''));
     wrap.append(el('p', 'eyebrow', 'Buildbench'));
@@ -264,7 +265,8 @@
       wrap.append(el(
         'p',
         'usage',
-        `Tokens: ${usage.input_tokens} in · ${usage.output_tokens} out · ${usage.total_tokens} total`,
+        `Tokens: ${usage.input_tokens} in · ${usage.output_tokens} out · ${usage.total_tokens} total`
+        + (category ? ` · Type: ${category}` : ''),
       ));
     }
 
@@ -316,7 +318,11 @@
           history.push({ role: 'user', content: text }, { role: 'assistant', content: reply });
         }
         addAssistantMessage({
-          text: reply, sources: data.sources, usage: data.usage, truncated: data.truncated,
+          text: reply,
+          sources: data.sources,
+          usage: data.usage,
+          truncated: data.truncated,
+          category: data.category,
         });
       }
     } catch {

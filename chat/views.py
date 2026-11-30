@@ -10,11 +10,11 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import knowledge_base
 from .models import KnowledgeSource
-from .services import GeminiError, generate_reply
+from .services import GeminiError, generate_reply, route_query
 
 MAX_MESSAGE_LENGTH = 2000
 MAX_HISTORY_CHARS = 200_000
-RETRIEVAL_LIMIT = 5  # dataset chunks passed to the model per question
+RETRIEVAL_LIMIT = 20  # dataset chunks passed to the model per question
 
 # Questions from chat/evaluation_questions.json (mc-003, mc-007, mc-010,
 # mc-019) that the dataset is known to answer, so each one returns cited sources.
@@ -88,16 +88,18 @@ def send_message(request):
     if history is None:
         return JsonResponse({'error': 'history must be a list of {role, content} turns.'}, status=400)
 
-    # Search with the last earlier question too, so a follow-up like "what about
-    # the 4080?" still finds relevant chunks.
-    previous = next((t['content'] for t in reversed(history) if t['role'] == 'user'), '')
-    chunks = knowledge_base.retrieve(f'{previous} {message}'.strip(), limit=RETRIEVAL_LIMIT)
+    # One lightweight call picks the intent category (which selects the system
+    # prompt) and rewrites the search query, so only related earlier keywords
+    # reach retrieval.
+    category, query_type, search_query = route_query(message, history)
+    chunks = knowledge_base.retrieve(search_query, limit=RETRIEVAL_LIMIT)
 
     try:
-        result = generate_reply(message, history, chunks)
+        result = generate_reply(message, history, chunks, category=category)
     except GeminiError as exc:
         return JsonResponse({'error': str(exc)}, status=exc.status)
-    return JsonResponse(result)
+    # Shown in the chat UI next to the token count.
+    return JsonResponse({**result, 'category': category, 'query_type': query_type})
 
 
 @staff_member_required
