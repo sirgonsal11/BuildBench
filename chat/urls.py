@@ -7,6 +7,8 @@ app_name = 'chat'
 urlpatterns = [
     path('', views.index, name='index'),
     path('topics/', views.topics, name='topics'),
+    path('build/', views.build_form, name='build_form'),
+    path('build/guide/', views.assembly_guide, name='assembly_guide'),
     path('api/chat/', views.send_message, name='send_message'),
     path(
         'knowledge-base/',

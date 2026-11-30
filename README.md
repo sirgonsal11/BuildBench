@@ -49,6 +49,10 @@ Get a Gemini API key at https://aistudio.google.com/apikey and set
 - Staff-only knowledge-base dashboard and JSON endpoints (status, reload, clear).
 - Django Admin for sources (title, URL, description, enabled); chunks are
   read-only there.
+- **3D assembly guide** (`/build/`): users pick their parts (socket, board size,
+  RAM sticks, storage, GPU, cooler, PSU, plus optional model names) and get a
+  step-by-step guide tailored to them, with a Three.js animation for every step
+  and "common mistake" warnings. See below.
 
 ## Layout
 
@@ -72,6 +76,20 @@ returns `{"reply": "...", "sources": [{"number": 1, "title": "...", "url": "..."
 `history` is the whole earlier conversation (oldest turns are dropped past
 200,000 characters); malformed history gets a 400. `sources` lists only the
 dataset sources the reply cites with `[n]`, never internet sources.
+
+## Assembly guide (3D, step by step)
+
+1. `/build/` — form for what the user bought. The last build is remembered in the
+   browser (localStorage); there are no accounts.
+2. `/build/guide/?socket=am5&board=atx&...` — the guide. The build lives in the
+   URL, so a guide can be bookmarked or shared. Ticked-off steps are saved per build.
+3. `chat/assembly.py` turns the build into ordered steps with fixed rules (no LLM):
+   e.g. AM4 vs LGA CPU seating, A2/B2 RAM slots, AIO radiator before the board and
+   pump after, a SATA step only with a SATA drive, an iGPU warning without a card.
+4. `chat/static/chat/js/assembly-scene.js` draws the parts from simple Three.js
+   shapes (loaded from jsDelivr) and animates each step; parts from finished steps
+   stay in place, so the PC comes together as you go. `guide.js` runs the step
+   panel and works even if WebGL is unavailable.
 
 ## What can I ask? (public topics page)
 

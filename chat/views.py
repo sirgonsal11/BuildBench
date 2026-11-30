@@ -1,5 +1,6 @@
 import json
 import os
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
@@ -8,7 +9,7 @@ from django.http import FileResponse, Http404, HttpResponseRedirect, JsonRespons
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge_base
+from . import assembly, knowledge_base
 from .models import KnowledgeSource
 from .services import GeminiError, generate_reply
 
@@ -58,6 +59,52 @@ def index(request):
         request,
         'chat/index.html',
         {'suggestions': SUGGESTIONS, 'topics': knowledge_base.list_topics()},
+    )
+
+
+@require_GET
+def build_form(request):
+    """Form where users enter the parts they bought (prefilled from the query string)."""
+    build = assembly.normalize_build(request.GET)
+    fields = [
+        {
+            'key': key,
+            'label': label,
+            'options': [
+                {'value': value, 'label': option_label, 'checked': build[key] == value}
+                for value, option_label in options
+            ],
+        }
+        for key, label, options in assembly.CHOICE_FIELDS
+    ]
+    names = [
+        {'key': key, 'label': label, 'placeholder': placeholder, 'value': build[key]}
+        for key, label, placeholder in assembly.NAME_FIELDS
+    ]
+    return render(
+        request,
+        'chat/build_form.html',
+        {'fields': fields, 'names': names, 'prefilled': bool(request.GET)},
+    )
+
+
+@require_GET
+def assembly_guide(request):
+    """Interactive, step-by-step 3D assembly guide for the build in the query string."""
+    build = assembly.normalize_build(request.GET)
+    steps = assembly.generate_steps(build)
+    query = urlencode({k: v for k, v in build.items() if v})
+    return render(
+        request,
+        'chat/assembly_guide.html',
+        {
+            'build': build,
+            'steps': steps,
+            'summary': assembly.build_summary(build),
+            'issues': assembly.compatibility_issues(build),
+            'scene': {'build': build, 'ram_sticks': assembly.ram_sticks(build), 'steps': steps},
+            'query': query,
+        },
     )
 
 
