@@ -1,4 +1,22 @@
+import uuid
+
 from django.db import models
+
+
+class ChatRequestMetric(models.Model):
+    """Content-free performance record, independent of indexed knowledge."""
+
+    request_id = models.UUIDField(default=uuid.uuid4, unique=True, editable=False)
+    started_at = models.DateTimeField(db_index=True)
+    total_ms = models.FloatField()
+    routing_ms = models.FloatField(null=True, blank=True)
+    retrieval_ms = models.FloatField(null=True, blank=True)
+    generation_ms = models.FloatField(null=True, blank=True)
+    status_code = models.PositiveSmallIntegerField()
+    error_type = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        ordering = ['-started_at', '-pk']
 
 
 class KnowledgeSource(models.Model):

@@ -1,0 +1,100 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}System performance · Buildbench{% endblock %}
+{% block styles %}<link rel="stylesheet" href="{% static 'chat/css/performance.css' %}">{% endblock %}
+
+{% block body %}
+<main class="admin-shell performance-shell">
+  <header class="admin-header">
+    <div>
+      <section class="traffic-indicator traffic-{{ traffic.level }}" aria-labelledby="traffic-heading">
+        <p id="traffic-heading" class="eyebrow">Traffic &amp; health · Last {{ traffic.window_minutes }} minutes</p>
+        <p class="traffic-state"><span class="traffic-light" aria-hidden="true"></span>{{ traffic.label }}</p>
+        <p class="traffic-message">{{ traffic.message }}</p>
+        <p class="traffic-numbers">{{ traffic.requests_per_minute|floatformat:1 }} requests/min · {{ traffic.failure_rate|floatformat:1 }}% failures · P95 {% if traffic.p95_ms != None %}{{ traffic.p95_ms|floatformat:0 }} ms{% else %}—{% endif %}</p>
+        <details class="traffic-rules">
+          <summary>How the indicator is calculated</summary>
+          <p>Yellow: ≥ {{ traffic.warning_rpm }} requests/min, ≥ 5% system failures, or P95 &gt; {{ traffic.slow_threshold_ms }} ms.<br>Red: ≥ {{ traffic.critical_rpm }} requests/min, ≥ 20% system failures, or P95 &gt; {{ traffic.critical_latency_ms }} ms.<br>Green: none of these thresholds are exceeded, or no recent requests. The highest level wins. This is a five-minute snapshot, not live concurrency; small samples can change it quickly. Refresh to update.</p>
+        </details>
+      </section>
+      <p class="eyebrow">Administrator · Last {{ summary.window_hours }} hours</p>
+      <h1>System performance</h1>
+      <p class="admin-intro">Chat response times and failures. Updated {{ summary.generated_at|date:"M j, g:i:s a T" }}.</p>
+    </div>
+    <nav class="admin-nav" aria-label="Administrator navigation">
+      <a href="{% url 'chat:performance_dashboard' %}">Refresh</a>
+      <a href="{% url 'admin:index' %}">Admin panel</a>
+      <a href="{% url 'chat:knowledge_base_dashboard' %}">Knowledge base</a>
+      <a href="{% url 'chat:index' %}">Back to chat</a>
+    </nav>
+  </header>
+
+  <section class="admin-card" aria-labelledby="overview-heading">
+    <h2 id="overview-heading">Request overview</h2>
+    {% if not summary.request_count %}<p class="empty-copy">No chat requests recorded in the last 24 hours.</p>{% endif %}
+    <dl class="status-grid">
+      <div><dt>Total requests</dt><dd>{{ summary.request_count }}</dd></div>
+      <div><dt>Success rate</dt><dd>{% if summary.request_count %}{{ summary.success_rate|floatformat:1 }}%{% else %}—{% endif %}</dd></div>
+      <div><dt>System failure rate</dt><dd>{% if summary.request_count %}{{ summary.failure_rate|floatformat:1 }}%{% else %}—{% endif %}</dd></div>
+      <div><dt>System failures</dt><dd>{{ summary.failure_count }}</dd></div>
+      <div><dt>Client errors</dt><dd>{{ summary.client_error_count }}</dd></div>
+      <div><dt>Average response</dt><dd>{% if summary.average_ms != None %}{{ summary.average_ms|floatformat:0 }} ms{% else %}—{% endif %}</dd></div>
+      <div><dt>P95 response</dt><dd>{% if summary.p95_ms != None %}{{ summary.p95_ms|floatformat:0 }} ms{% else %}—{% endif %}</dd></div>
+      <div><dt>Slow requests (&gt; {{ summary.slow_threshold_ms }} ms)</dt><dd>{{ summary.slow_count }}</dd></div>
+    </dl>
+    <p class="performance-note">System failures include HTTP 429 and 5xx responses. Other 4xx responses are client errors. Rates use all requests; timings include every outcome. P95 means 95% of recorded requests completed within this time. The slow-request target is configurable.</p>
+  </section>
+
+  <section class="admin-card" aria-labelledby="stages-heading">
+    <h2 id="stages-heading">Where time is spent</h2>
+    <dl class="status-grid">
+      <div><dt>Average routing</dt><dd>{% if summary.average_routing_ms != None %}{{ summary.average_routing_ms|floatformat:0 }} ms{% else %}—{% endif %}</dd></div>
+      <div><dt>Average retrieval</dt><dd>{% if summary.average_retrieval_ms != None %}{{ summary.average_retrieval_ms|floatformat:0 }} ms{% else %}—{% endif %}</dd></div>
+      <div><dt>Average generation</dt><dd>{% if summary.average_generation_ms != None %}{{ summary.average_generation_ms|floatformat:0 }} ms{% else %}—{% endif %}</dd></div>
+    </dl>
+    <p class="performance-note">Each stage average includes only requests that reached that stage, including failed calls. Response time measures backend processing; it excludes network transfer and browser rendering.</p>
+  </section>
+
+  <section class="admin-card" aria-labelledby="hourly-heading">
+    <h2 id="hourly-heading">Hourly activity</h2>
+    <p class="performance-note">First and current hours may be partial. Consecutive idle hours are collapsed; expand to view every hour.</p>
+    <div class="performance-table-wrap" tabindex="0" role="region" aria-label="Hourly activity table">
+      <table class="performance-table">
+        <thead><tr><th scope="col">Hour starting</th><th scope="col">Requests</th><th scope="col">Failures</th><th scope="col">Client errors</th><th scope="col">Average response</th></tr></thead>
+        <tbody>{% for group in hourly_groups %}
+          {% if group.idle and group.hour_count > 1 %}
+          <tr class="idle-period"><td colspan="5">
+            <details>
+              <summary>{{ group.start|date:"M j, g a T" }} – {{ group.end|date:"M j, g a T" }} · {{ group.hour_count }} idle hours · No requests</summary>
+              <table class="performance-table">
+                <caption class="visually-hidden">Idle hour details</caption>
+                <thead><tr><th scope="col">Hour starting</th><th scope="col">Requests</th><th scope="col">Failures</th><th scope="col">Client errors</th><th scope="col">Average response</th></tr></thead>
+                <tbody>{% include "chat/_hourly_rows.html" with rows=group.rows %}</tbody>
+              </table>
+            </details>
+          </td></tr>
+          {% else %}
+          {% include "chat/_hourly_rows.html" with rows=group.rows %}
+          {% endif %}
+        {% endfor %}</tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="admin-card" aria-labelledby="failures-heading">
+    <h2 id="failures-heading">Recent system failures</h2>
+    {% if recent_failures %}
+    <div class="performance-table-wrap" tabindex="0" role="region" aria-label="Recent failures table">
+      <table class="performance-table">
+        <thead><tr><th scope="col">Time</th><th scope="col">Request ID</th><th scope="col">Status</th><th scope="col">Type</th><th scope="col">Response time</th></tr></thead>
+        <tbody>{% for row in recent_failures %}<tr>
+          <th scope="row">{{ row.started_at|date:"M j, g:i:s a T" }}</th>
+          <td class="request-id">{{ row.request_id }}</td><td>{{ row.status_code }}</td><td>{{ row.error_type }}</td><td>{{ row.total_ms|floatformat:0 }} ms</td>
+        </tr>{% endfor %}</tbody>
+      </table>
+    </div>
+    {% else %}<p class="empty-copy">No system failures recorded in this period.</p>{% endif %}
+  </section>
+</main>
+{% endblock %}

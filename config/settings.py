@@ -83,6 +83,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     'django.middleware.security.SecurityMiddleware',
+    'chat.monitoring_middleware.ChatPerformanceMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -170,6 +171,11 @@ GEMINI_MAX_OUTPUT_TOKENS = int(os.environ.get('GEMINI_MAX_OUTPUT_TOKENS', '8192'
 KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS = int(
     os.environ.get('KNOWLEDGE_BASE_RELOAD_BUDGET_SECONDS', '25')
 )
+
+# Administrator-selected backend response target; displayed in the dashboard.
+CHAT_SLOW_REQUEST_MS = int(os.environ.get('CHAT_SLOW_REQUEST_MS', '10000'))
+CHAT_TRAFFIC_WARNING_RPM = int(os.environ.get('CHAT_TRAFFIC_WARNING_RPM', '10'))
+CHAT_TRAFFIC_CRITICAL_RPM = int(os.environ.get('CHAT_TRAFFIC_CRITICAL_RPM', '30'))
 
 
 # Password validation

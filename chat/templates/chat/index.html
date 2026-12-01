@@ -29,6 +29,7 @@
       <a class="admin-link" href="{% url 'chat:topics' %}">What can I ask?</a>
       {% if request.user.is_staff %}
       <a class="admin-link" href="{% url 'chat:knowledge_base_dashboard' %}">Manage knowledge base</a>
+      <a class="admin-link" href="{% url 'chat:performance_dashboard' %}">System performance</a>
       {% endif %}
       <p>Answers come only from the loaded dataset, and cite the sources used. Double-check compatibility before you buy.</p>
     </footer>

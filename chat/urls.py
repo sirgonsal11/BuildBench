@@ -1,10 +1,13 @@
 from django.urls import path
 
 from . import views
+from . import monitoring_views
 
 app_name = 'chat'
 
 urlpatterns = [
+    path('system-performance/', monitoring_views.performance_dashboard, name='performance_dashboard'),
+    path('api/admin/performance/', monitoring_views.performance_api, name='performance_api'),
     path('', views.index, name='index'),
     path('topics/', views.topics, name='topics'),
     path('api/chat/', views.send_message, name='send_message'),
