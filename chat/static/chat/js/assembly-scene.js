@@ -568,7 +568,7 @@ if (itx) {
 } else {
   for (let i = 0; i < 6; i++) box(0.8, 0.8, 0.6, M.choke, ...P(6.1, 4.4 + i * 1.05, SURFACE + 0.3).toArray(), boardGroup);
   for (let i = 0; i < 6; i++) box(0.8, 0.8, 0.6, M.choke, ...P(6.9 + i * 1.05, 3.85, SURFACE + 0.3).toArray(), boardGroup);
-  if (!am4) for (let i = 0; i < 5; i++) cyl(0.22, 0.7, M.aluminium, 'z', boardGroup, 16).position.copy(P(7.6 + i * 1.05, 4.85, SURFACE + 0.35));
+  if (!am4) for (let i = 0; i < 5; i++) cyl(0.22, 0.7, M.aluminium, 'z', boardGroup, 16).position.copy(P(7.6 + i * 1.05, 4.7, SURFACE + 0.35));
   for (let i = 0; i < 4; i++) cyl(0.22, 0.7, M.aluminium, 'z', boardGroup, 16).position.copy(P(6.85, 6.2 + i * 1.2, SURFACE + 0.35));
   finnedHeatsink(2, 9, 2, 4.4, 7.5, boardGroup);
   finnedHeatsink(7.5, 1.6, 2, 9.2, 2.5, boardGroup);
@@ -598,44 +598,104 @@ for (let i = 1; i <= extraSlots; i++) {
 const pcieLatch = box(0.6, 1, 1.1, M.slot, ...P(12.7, L.pcieY, SURFACE + 0.55).toArray(), boardGroup);
 
 // Socket, lever and (except AM4) load plate.
-const sock = P(L.socket.x, L.socket.y);
-const socketTop = SURFACE + (am4 ? 0.6 : 0.45);
-const padTex = canvasTexture(256, 256, (ctx, w, h) => {
-  ctx.fillStyle = am4 ? '#e6e1d4' : '#2b261c';
-  ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = am4 ? '#77736a' : '#d9b44a';
-  const n = 40;
-  for (let i = 0; i < n; i++) {
-    for (let j = 0; j < n; j++) {
-      // Leave the centre clear, like a real socket.
-      if (Math.abs(i - n / 2 + 0.5) < 6 && Math.abs(j - n / 2 + 0.5) < 6) continue;
-      ctx.beginPath();
-      ctx.arc((i + 0.5) * (w / n), (j + 0.5) * (h / n), am4 ? 1.6 : 1.9, 0, Math.PI * 2);
-      ctx.fill();
+//
+// The pin field follows the real part: Intel LGA 1700/1851 sockets are
+// rectangular, AM5 is a square LGA, and AM4 is PGA (pins on the CPU, holes in
+// the socket). The grid is trimmed to the socket's real pin count, with a gap
+// in the middle and the corner under the gold triangle left out as the key.
+const intel = build.socket.startsWith('lga');
+const [CW, CH] = intel ? [3.75, 4.5] : [4, 4]; // CPU substrate
+const [IW, IH] = intel ? [3.25, 3.9] : [3.6, 3.6]; // heat spreader
+const [SW, SH] = intel ? [5.2, 5.9] : am4 ? [4.8, 4.8] : [5.2, 5.2]; // socket body
+const FIELD = intel ? [3.4, 4.15] : [3.7, 3.7];
+const PIN_COUNT = { am5: 1718, am4: 1331, lga1700: 1700, lga1851: 1851 }[build.socket] || 1700;
+const NOTCH_Y = CH * 0.22; // LGA CPUs have a notch on each side at this height
+
+function pinGrid() {
+  const [fw, fh] = FIELD;
+  for (let pitch = 0.2; pitch > 0.04; pitch -= 0.0005) {
+    const cols = Math.floor(fw / pitch);
+    const rows = Math.floor(fh / pitch);
+    const pts = [];
+    for (let i = 0; i < cols; i++) {
+      for (let j = 0; j < rows; j++) {
+        const x = (i - (cols - 1) / 2) * pitch;
+        const y = (j - (rows - 1) / 2) * pitch;
+        if (Math.abs(x) < fw * 0.16 && Math.abs(y) < fh * 0.16) continue; // centre gap
+        if (x + fw / 2 + y + fh / 2 < 0.4) continue; // keyed corner
+        pts.push([x, y]);
+      }
+    }
+    if (pts.length >= PIN_COUNT) {
+      // Trim the surplus from the ring around the centre gap, so the count is exact.
+      const ring = ([x, y]) => Math.max(Math.abs(x) / fw, Math.abs(y) / fh);
+      pts.sort((a, b) => ring(a) - ring(b));
+      return { pitch, pts: pts.slice(pts.length - PIN_COUNT) };
     }
   }
+  return { pitch: 0.1, pts: [] };
+}
+const pinField = pinGrid();
+
+const sock = P(L.socket.x, L.socket.y);
+const socketTop = SURFACE + (am4 ? 0.6 : 0.45);
+// Field texture: gold lands (LGA) or holes (AM4), one per pin.
+const fieldTex = canvasTexture(512, Math.round((512 * FIELD[1]) / FIELD[0]), (ctx, w, h) => {
+  ctx.fillStyle = am4 ? '#e6e1d4' : '#1d1a14';
+  ctx.fillRect(0, 0, w, h);
+  const sx = w / FIELD[0];
+  ctx.fillStyle = am4 ? '#4f4b44' : '#a8873a';
+  for (const [x, y] of pinField.pts) {
+    ctx.beginPath();
+    ctx.arc((x + FIELD[0] / 2) * sx, (FIELD[1] / 2 - y) * sx, pinField.pitch * sx * 0.3, 0, Math.PI * 2);
+    ctx.fill();
+  }
 });
+const goldTriangle = (size) => new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(size, 0), new THREE.Vector2(0, size)]));
 if (am4) {
-  box(4.8, 4.8, 0.6, M.socketAm4, sock.x, sock.y, SURFACE + 0.3, boardGroup);
-  decal(4.2, 4.2, padTex, boardGroup, { at: [sock.x, sock.y, socketTop + 0.002], transparent: false });
+  box(SW, SH, 0.6, M.socketAm4, sock.x, sock.y, SURFACE + 0.3, boardGroup);
+  decal(FIELD[0], FIELD[1], fieldTex, boardGroup, { at: [sock.x, sock.y, socketTop + 0.002], transparent: false });
+  // Orientation triangle moulded into the socket corner.
+  const mark = new THREE.Mesh(goldTriangle(0.45), M.gold);
+  mark.position.set(sock.x - SW / 2 + 0.08, sock.y - SH / 2 + 0.08, socketTop + 0.003);
+  boardGroup.add(mark);
   // Cooler retention brackets above and below the socket.
   for (const dy of [3.3, -3.3]) rbox(5.6, 0.6, 1, M.plastic, 0.2, sock.x, sock.y + dy, SURFACE + 0.5, boardGroup);
 } else {
-  box(5.2, 5.2, 0.45, M.dark, sock.x, sock.y, SURFACE + 0.225, boardGroup);
-  decal(4, 4, padTex, boardGroup, { at: [sock.x, sock.y, socketTop + 0.002], transparent: false, roughness: 0.35, metalness: 0.6 });
+  box(SW, SH, 0.45, M.dark, sock.x, sock.y, SURFACE + 0.225, boardGroup);
+  decal(FIELD[0], FIELD[1], fieldTex, boardGroup, { at: [sock.x, sock.y, socketTop + 0.002], transparent: false, roughness: 0.4, metalness: 0.5 });
+  // Spring contacts: one tilted gold leaf per land, drawn as a single instanced mesh.
+  const contacts = new THREE.InstancedMesh(new THREE.BoxGeometry(pinField.pitch * 0.26, pinField.pitch * 0.62, 0.025), M.gold, pinField.pts.length);
+  const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(0.65, 0, 0));
+  const one = new THREE.Vector3(1, 1, 1);
+  const m4 = new THREE.Matrix4();
+  pinField.pts.forEach(([x, y], k) => contacts.setMatrixAt(k, m4.compose(new THREE.Vector3(sock.x + x, sock.y + y, socketTop + 0.035), tilt, one)));
+  contacts.userData.noOutline = true;
+  boardGroup.add(contacts);
+  // Keys that sit in the CPU's side notches.
+  for (const side of [1, -1]) box(0.16, 0.22, 0.12, M.plastic, sock.x + side * (CW / 2 - 0.05), sock.y + NOTCH_Y, socketTop + 0.06, boardGroup);
 }
-const leverPivot = group(boardGroup, sock.x + 2.9, sock.y - 2.6, socketTop);
-cyl(0.09, 5.2, M.metal, 'y', leverPivot, 12).position.y = 2.6;
-cyl(0.16, 0.9, M.plastic, 'x', leverPivot, 12).position.set(0.35, 5.2, 0);
+const leverPivot = group(boardGroup, sock.x + SW / 2 + 0.3, sock.y - SH / 2, socketTop);
+cyl(0.09, SH, M.metal, 'y', leverPivot, 12).position.y = SH / 2;
+cyl(0.16, 0.9, M.plastic, 'x', leverPivot, 12).position.set(0.35, SH, 0);
 let plate = null;
+let pnpCover = null;
 if (!am4) {
-  plate = group(boardGroup, sock.x, sock.y + 2.6, socketTop + 0.1);
-  const shape = roundedRectShape(5.2, 5.2, 0.3, 0, -2.6);
-  shape.holes.push(roundedRectShape(3.9, 3.9, 0.2, 0, -2.6));
+  plate = group(boardGroup, sock.x, sock.y + SH / 2, socketTop + 0.1);
+  const shape = roundedRectShape(SW, SH, 0.3, 0, -SH / 2);
+  shape.holes.push(roundedRectShape(IW + 0.25, IH + 0.25, 0.2, 0, -SH / 2));
   const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false, curveSegments: 4 });
   geo.translate(0, 0, -0.04);
   plate.add(shade(new THREE.Mesh(geo, M.metal)));
-  box(1, 0.5, 0.08, M.metal, 0, -5.35, 0.05, plate);
+  box(1, 0.5, 0.08, M.metal, 0, -SH - 0.15, 0.05, plate);
+  // Black plastic pick-and-place cover: rides on the load plate, pops off when the lever closes.
+  pnpCover = group(plate, 0, -SH / 2, 0);
+  const capMat = mat(0x111214, { roughness: 0.3 });
+  rbox(SW - 0.5, SH - 0.5, 0.12, capMat, 0.1, 0, 0, 0.62, pnpCover);
+  for (const [w, h, x, y] of [[SW - 0.5, 0.12, 0, (SH - 0.62) / 2], [SW - 0.5, 0.12, 0, -(SH - 0.62) / 2], [0.12, SH - 0.5, (SW - 0.62) / 2, 0], [0.12, SH - 0.5, -(SW - 0.62) / 2, 0]]) {
+    box(w, h, 0.55, capMat, x, y, 0.33, pnpCover);
+  }
+  box(1.4, 0.8, 0.1, capMat, 0, -(SH - 0.5) / 2 - 0.3, 0.62, pnpCover); // finger tab
 }
 
 // RAM slots (two-tone, so A2/B2 stand out) and their clips.
@@ -662,28 +722,65 @@ cyl(0.25, 0.4, M.brass, 'z', boardGroup, 12).position.set(m2Pos.x + 8, m2Pos.y, 
 
 // ---------------------------------------------------------------- parts on the board
 
-// CPU: substrate, bevelled heat spreader with laser-etched markings, gold triangle.
+// CPU: substrate (notched on LGA parts), bevelled heat spreader with etched
+// markings, gold corner triangle, and the underside: pins on AM4, gold lands on LGA.
 const cpu = group(boardGroup, sock.x, sock.y, socketTop);
-box(4, 4, 0.12, M.pcbGreen, 0, 0, 0.06, cpu);
-rbox(3.6, 3.6, 0.25, M.metal, 0.08, 0, 0, 0.245, cpu);
-const ihsTex = canvasTexture(256, 256, (ctx, w, h) => {
-  ctx.drawImage(brushedTex.image, 0, 0);
+if (am4) {
+  box(CW, CH, 0.12, M.pcbGreen, 0, 0, 0.06, cpu);
+} else {
+  const r = 0.13;
+  const s = new THREE.Shape();
+  s.moveTo(-CW / 2, -CH / 2);
+  s.lineTo(CW / 2, -CH / 2);
+  s.lineTo(CW / 2, NOTCH_Y - r);
+  s.absarc(CW / 2, NOTCH_Y, r, -Math.PI / 2, Math.PI / 2, true);
+  s.lineTo(CW / 2, CH / 2);
+  s.lineTo(-CW / 2, CH / 2);
+  s.lineTo(-CW / 2, NOTCH_Y + r);
+  s.absarc(-CW / 2, NOTCH_Y, r, Math.PI / 2, -Math.PI / 2, true);
+  s.lineTo(-CW / 2, -CH / 2);
+  cpu.add(shade(new THREE.Mesh(new THREE.ExtrudeGeometry(s, { depth: 0.12, bevelEnabled: false, curveSegments: 12 }), M.pcbGreen)));
+}
+rbox(IW, IH, 0.25, M.metal, 0.08, 0, 0, 0.245, cpu);
+const ihsTex = canvasTexture(256, Math.round((256 * IH) / IW), (ctx, w, h) => {
+  ctx.drawImage(brushedTex.image, 0, 0, w, h);
   ctx.fillStyle = 'rgba(55,58,62,0.78)';
   ctx.textBaseline = 'middle';
   const name = (build.cpu_name || `${SOCKET_LABEL} processor`).toUpperCase();
   const words = name.split(/\s+/);
   const lines = words.length > 2 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [name];
-  lines.forEach((line, i) => fitText(ctx, line, 28, 96 + i * 34, 200, 26, 700));
+  lines.forEach((line, i) => fitText(ctx, line, 24, h * 0.38 + i * 34, 208, 26, 700));
   ctx.font = `500 15px ${FONT}`;
-  ctx.fillText(`${SOCKET_LABEL} · BUILDBENCH`, 28, 180);
+  ctx.fillText(`${SOCKET_LABEL} · ${PIN_COUNT} ${am4 ? 'PINS' : 'LANDS'}`, 24, h * 0.7);
   // A small 2D code.
-  const r = rng(5);
-  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (r() > 0.5) ctx.fillRect(190 + i * 5, 190 + j * 5, 5, 5);
+  const rnd = rng(5);
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (rnd() > 0.5) ctx.fillRect(w - 66 + i * 5, h - 66 + j * 5, 5, 5);
 });
-decal(3.4, 3.4, ihsTex, cpu, { at: [0, 0, 0.372], transparent: false, roughness: 0.3, metalness: 0.85 });
-const tri = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.6, 0), new THREE.Vector2(0, 0.6)])), M.gold);
-tri.position.set(-1.95, -1.95, 0.125);
+decal(IW - 0.2, IH - 0.2, ihsTex, cpu, { at: [0, 0, 0.372], transparent: false, roughness: 0.3, metalness: 0.85 });
+const tri = new THREE.Mesh(goldTriangle(0.6), M.gold);
+tri.position.set(-CW / 2 + 0.05, -CH / 2 + 0.05, 0.125);
 cpu.add(tri);
+if (am4) {
+  // 1,331 gold pins on the underside, matching the holes in the socket.
+  const pins = new THREE.InstancedMesh(new THREE.CylinderGeometry(pinField.pitch * 0.13, pinField.pitch * 0.13, 0.15, 6), M.gold, pinField.pts.length);
+  const upright = new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0));
+  const one = new THREE.Vector3(1, 1, 1);
+  const m4 = new THREE.Matrix4();
+  pinField.pts.forEach(([x, y], k) => pins.setMatrixAt(k, m4.compose(new THREE.Vector3(x, y, -0.075), upright, one)));
+  pins.userData.noOutline = true;
+  cpu.add(pins);
+} else {
+  // Gold lands on the underside, mirrored to meet the socket's contacts.
+  const landTex = canvasTexture(512, Math.round((512 * FIELD[1]) / FIELD[0]), (ctx, w, h) => {
+    ctx.fillStyle = '#1f4a33';
+    ctx.fillRect(0, 0, w, h);
+    const sx = w / FIELD[0];
+    ctx.fillStyle = '#d4af37';
+    const d = pinField.pitch * sx * 0.62;
+    for (const [x, y] of pinField.pts) ctx.fillRect((x + FIELD[0] / 2) * sx - d / 2, (y + FIELD[1] / 2) * sx - d / 2, d, d);
+  });
+  decal(FIELD[0], FIELD[1], landTex, cpu, { normal: [0, 0, -1], at: [0, 0, -0.002], transparent: false, roughness: 0.3, metalness: 0.8 });
+}
 const CPU_TOP = socketTop + 0.37;
 
 // RAM sticks in the recommended slots: PCB, heat spreader with a label, light bar.
@@ -1103,15 +1200,22 @@ const ANIMS = {
   },
   cpu: {
     objects: [cpu],
-    apply(t) {
+    apply(t, phase) {
       const lift = seg(t, 0, 0.15) - seg(t, 0.85, 1);
       leverPivot.rotation.x = lift * (Math.PI / 2);
       if (plate) plate.rotation.x = -(seg(t, 0.12, 0.27) - seg(t, 0.68, 0.82)) * (Math.PI * 0.62);
+      // The CPU arrives tilted so its pins / lands are visible, levels out, then drops straight in.
       const drop = seg(t, 0.3, 0.66);
-      cpu.position.z = socketTop + (1 - drop) * 7;
-      cpu.rotation.z = (1 - drop) * 0.4;
+      cpu.position.z = socketTop + (1 - drop) * 4.5;
+      cpu.rotation.set(-(1 - seg(t, 0.28, 0.52)) * 1.9, 0, (1 - drop) * 0.4);
+      if (pnpCover) {
+        const pop = seg(t, 0.86, 0.98);
+        pnpCover.position.set(pop * 3, -SH / 2, pop * 2.5);
+        pnpCover.rotation.y = pop * 0.5;
+        pnpCover.visible = phase === 'before' || (phase === 'active' && t < 0.98);
+      }
     },
-    focus: () => ({ target: sock.clone().applyMatrix4(benchMatrix), offset: [8, 26, 22] }),
+    focus: () => ({ target: sock.clone().add(new THREE.Vector3(0, 0, 1.5)).applyMatrix4(benchMatrix), offset: [6, 17, 17] }),
   },
   m2: {
     objects: [m2, m2Screw],
