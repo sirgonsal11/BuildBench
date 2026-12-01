@@ -1,12 +1,16 @@
 // 3D assembly scene for the guide page (Three.js, loaded from a CDN via the
 // import map in assembly_guide.html).
 //
-// Every part is built from simple shapes and laid out in centimetres. Each
-// guide step has an animation `apply(t, phase)`: t runs 0 → 1 while the step is
-// active, and steps before / after the current one are drawn at t = 0 / t = 1,
-// so the build visibly comes together as the user moves through the guide.
+// Every part is modelled procedurally (no downloaded models) and laid out in
+// centimetres. Printed details such as PCB traces, silkscreen and labels are
+// drawn into canvas textures. Each guide step has an animation
+// `apply(t, phase)`: t runs 0 → 1 while the step is active, and steps before /
+// after the current one are drawn at t = 0 / t = 1, so the build visibly
+// comes together as the user moves through the guide.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const data = JSON.parse(document.getElementById('guide-data').textContent);
 const build = data.build;
@@ -31,44 +35,138 @@ function cssVar(name, fallback) {
   return value || fallback;
 }
 
+const SOCKET_LABEL = { am5: 'AM5', am4: 'AM4', lga1700: 'LGA 1700', lga1851: 'LGA 1851' }[build.socket] || 'CPU';
+const BOARD_LABEL = { atx: 'ATX', matx: 'MICRO-ATX', itx: 'MINI-ITX' }[build.board] || 'ATX';
+const MEM_TYPE = build.socket === 'am4' ? 'DDR4' : 'DDR5';
+const FONT = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+
 const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.7, metalness: 0.1, ...opts });
+
+// Deterministic pseudo-random numbers, so procedural textures look the same on every load.
+function rng(seed) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function canvasTexture(w, h, draw, repeat) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  if (repeat) {
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(...repeat);
+  }
+  return tex;
+}
+
+// Draw text, shrinking the font until it fits `maxW`.
+function fitText(ctx, text, x, y, maxW, size, weight = 600) {
+  let s = size;
+  do {
+    ctx.font = `${weight} ${s}px ${FONT}`;
+    s -= 1;
+  } while (ctx.measureText(text).width > maxW && s > 6);
+  ctx.fillText(text, x, y);
+}
+
+// ---------------------------------------------------------------- materials
+
+// Woven sleeve texture for cables and AIO tubes (u runs along the cable).
+const braidTex = canvasTexture(64, 64, (ctx, w, h) => {
+  ctx.fillStyle = '#1c1d20';
+  ctx.fillRect(0, 0, w, h);
+  ctx.lineWidth = 5;
+  for (let i = -w; i < w * 2; i += 10) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.10)';
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + h, h); ctx.stroke();
+    ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+    ctx.beginPath(); ctx.moveTo(i + h, 0); ctx.lineTo(i, h); ctx.stroke();
+  }
+}, [60, 2]);
+
+const brushedTex = canvasTexture(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = '#c9ccd1';
+  ctx.fillRect(0, 0, w, h);
+  const r = rng(3);
+  for (let i = 0; i < 400; i++) {
+    ctx.strokeStyle = `rgba(${r() > 0.5 ? '255,255,255' : '90,95,100'},${0.05 + r() * 0.08})`;
+    ctx.beginPath();
+    const y = r() * h;
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y + (r() - 0.5) * 2);
+    ctx.stroke();
+  }
+});
+
 const M = {
-  pcb: mat(0x1d3a2c, { roughness: 0.85 }),
-  pcbDrive: mat(0x14251c, { roughness: 0.8 }),
-  dark: mat(0x232428, { roughness: 0.6 }),
-  slot: mat(0x34363b, { roughness: 0.55 }),
-  metal: mat(0xb9bdc3, { roughness: 0.35, metalness: 0.65 }),
-  heatsink: mat(0x6c7178, { roughness: 0.45, metalness: 0.55 }),
-  gold: mat(0xc9a227, { roughness: 0.35, metalness: 0.8 }),
-  copper: mat(0xb87333, { roughness: 0.35, metalness: 0.75 }),
-  brass: mat(0xb39058, { roughness: 0.4, metalness: 0.7 }),
-  socketAm4: mat(0xd9d5ca, { roughness: 0.7 }),
-  paste: mat(0xcfd2d6, { roughness: 0.3, metalness: 0.2 }),
-  caseMetal: mat(0x4a4d53, { roughness: 0.6, metalness: 0.3 }),
-  tray: mat(0x3d4046, { roughness: 0.7, metalness: 0.2 }),
-  box: mat(0x2f3034, { roughness: 0.9 }),
-  fan: mat(0x1b1c1f, { roughness: 0.5 }),
-  cable: mat(0x18191b, { roughness: 0.8 }),
-  glass: new THREE.MeshPhysicalMaterial({ color: 0xa7b6bd, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0, depthWrite: false }),
-  accent: mat(0x4fae7f, { roughness: 0.4, emissive: 0x000000 }),
+  pcb: mat(0x1b2320, { roughness: 0.75 }),
+  pcbGreen: mat(0x1f4a33, { roughness: 0.6 }),
+  dark: mat(0x1d1e22, { roughness: 0.55 }),
+  plastic: mat(0x2a2c31, { roughness: 0.5 }),
+  slot: mat(0x3a3c42, { roughness: 0.45 }),
+  slotAlt: mat(0x8b9097, { roughness: 0.45 }),
+  choke: mat(0x55585e, { roughness: 0.5, metalness: 0.4 }),
+  metal: mat(0xc4c8ce, { roughness: 0.28, metalness: 0.9 }),
+  brushed: mat(0xffffff, { map: brushedTex, roughness: 0.32, metalness: 0.85 }),
+  aluminium: mat(0xa9aeb5, { roughness: 0.35, metalness: 0.85 }),
+  heatsink: mat(0x50555d, { roughness: 0.38, metalness: 0.8 }),
+  gunmetal: mat(0x2d3036, { roughness: 0.35, metalness: 0.75 }),
+  nickel: mat(0xd8dadc, { roughness: 0.18, metalness: 1 }),
+  gold: mat(0xd4af37, { roughness: 0.28, metalness: 1 }),
+  copper: mat(0xc27b47, { roughness: 0.3, metalness: 1 }),
+  brass: mat(0xc9a55c, { roughness: 0.35, metalness: 0.9 }),
+  socketAm4: mat(0xe3dfd3, { roughness: 0.7 }),
+  paste: mat(0xb8bcc2, { roughness: 0.35, metalness: 0.3 }),
+  caseMetal: mat(0x3a3d43, { roughness: 0.45, metalness: 0.6 }),
+  tray: mat(0x34373c, { roughness: 0.55, metalness: 0.5 }),
+  rubber: mat(0x121315, { roughness: 0.95 }),
+  box: mat(0x26272b, { roughness: 0.85 }),
+  fan: mat(0x17181b, { roughness: 0.55 }),
+  blade: mat(0x2b2d32, { roughness: 0.4, side: THREE.DoubleSide }),
+  cable: mat(0xffffff, { map: braidTex, roughness: 0.75 }),
+  glass: new THREE.MeshPhysicalMaterial({ color: 0x9fb0b8, transparent: true, opacity: 0.16, roughness: 0.02, metalness: 0, depthWrite: false }),
+  accent: mat(0x4fae7f, { roughness: 0.35, emissive: 0x000000 }),
   led: mat(0x4fae7f, { emissive: 0x000000, roughness: 0.3 }),
 };
 const outlineMat = new THREE.LineBasicMaterial({ color: 0x4fae7f, transparent: true, opacity: 0.9, depthTest: true });
 
+// ---------------------------------------------------------------- geometry helpers
+
+function shade(mesh) {
+  mesh.castShadow = mesh.receiveShadow = !mesh.material.transparent;
+  return mesh;
+}
+
 function box(w, h, d, material, x = 0, y = 0, z = 0, parent) {
-  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
+  const mesh = shade(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material));
   mesh.position.set(x, y, z);
-  mesh.castShadow = mesh.receiveShadow = !material.transparent;
+  if (parent) parent.add(mesh);
+  return mesh;
+}
+
+// Box with rounded edges. Its outline uses the plain box so it stays crisp.
+function rbox(w, h, d, material, radius, x = 0, y = 0, z = 0, parent) {
+  const r = Math.max(0.001, Math.min(radius, w / 2 - 0.001, h / 2 - 0.001, d / 2 - 0.001));
+  const mesh = shade(new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 3, r), material));
+  mesh.position.set(x, y, z);
+  mesh.userData.outlineGeo = new THREE.BoxGeometry(w, h, d);
   if (parent) parent.add(mesh);
   return mesh;
 }
 
 // Cylinder whose axis runs along 'x', 'y' or 'z'.
 function cyl(r, len, material, axis = 'z', parent, segments = 28) {
-  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, segments), material);
+  const mesh = shade(new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, segments), material));
   if (axis === 'z') mesh.rotation.x = Math.PI / 2;
   if (axis === 'x') mesh.rotation.z = Math.PI / 2;
-  mesh.castShadow = mesh.receiveShadow = true;
   if (parent) parent.add(mesh);
   return mesh;
 }
@@ -80,30 +178,145 @@ function group(parent, x = 0, y = 0, z = 0) {
   return g;
 }
 
-const rotors = [];
-// A fan: frame plus a spinning rotor. `axis` is the airflow axis.
-function fan(size, thickness, axis, parent) {
-  const g = group(parent);
-  const frameDims = axis === 'x' ? [thickness, size, size] : axis === 'y' ? [size, thickness, size] : [size, size, thickness];
-  const frameMat = new THREE.MeshStandardMaterial({ color: 0x1b1c1f, roughness: 0.5, transparent: true, opacity: 0.55 });
-  box(...frameDims, frameMat, 0, 0, 0, g);
-  const rotor = group(g);
-  const hub = cyl(size * 0.14, thickness * 1.02, M.dark, 'z', rotor);
-  hub.castShadow = false;
-  for (let i = 0; i < 7; i++) {
-    const blade = group(rotor);
-    const bladeMesh = box(size * 0.07, size * 0.36, thickness * 0.5, M.slot, 0, size * 0.25, 0, blade);
-    bladeMesh.rotation.y = 0.5;
-    blade.rotation.z = (i / 7) * Math.PI * 2;
+function roundedRectShape(w, h, r, cx = 0, cy = 0) {
+  const s = new THREE.Shape();
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  s.moveTo(x + r, y);
+  s.lineTo(x + w - r, y);
+  s.quadraticCurveTo(x + w, y, x + w, y + r);
+  s.lineTo(x + w, y + h - r);
+  s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  s.lineTo(x + r, y + h);
+  s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r);
+  s.quadraticCurveTo(x, y, x + r, y);
+  return s;
+}
+
+// A flat printed surface (label, silkscreen, mesh grille). The plane faces
+// `normal`, with the texture's x axis along `right`.
+function decal(w, h, map, parent, { normal = [0, 0, 1], right = [1, 0, 0], at = [0, 0, 0], transparent = true, roughness = 0.6, metalness = 0 } = {}) {
+  const material = new THREE.MeshStandardMaterial({
+    map, transparent, roughness, metalness,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  });
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
+  const n = new THREE.Vector3(...normal);
+  const r = new THREE.Vector3(...right);
+  mesh.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(r, new THREE.Vector3().crossVectors(n, r), n));
+  mesh.position.set(...at);
+  mesh.receiveShadow = true;
+  mesh.userData.noOutline = true;
+  if (parent) parent.add(mesh);
+  return mesh;
+}
+
+// A label texture: dark (or light) card with a title and optional subtitle.
+function labelTexture(w, h, title, subtitle, { bg = '#202227', fg = '#e9ebee', sub = '#9aa1aa', stripe = true } = {}) {
+  return canvasTexture(w, h, (ctx) => {
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, w, h);
+    if (stripe) {
+      ctx.fillStyle = cssVar('--accent', '#4fae7f');
+      ctx.globalAlpha = 0.85;
+      ctx.beginPath();
+      ctx.moveTo(w * 0.78, 0); ctx.lineTo(w * 0.84, 0); ctx.lineTo(w * 0.74, h); ctx.lineTo(w * 0.68, h);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = fg;
+    ctx.textBaseline = 'middle';
+    fitText(ctx, title.toUpperCase(), h * 0.18, subtitle ? h * 0.4 : h * 0.5, w * 0.6, Math.round(h * 0.34), 700);
+    if (subtitle) {
+      ctx.fillStyle = sub;
+      fitText(ctx, subtitle.toUpperCase(), h * 0.18, h * 0.72, w * 0.6, Math.round(h * 0.18), 600);
+    }
+  });
+}
+
+const meshGrilleTex = (repeatX, repeatY) => canvasTexture(32, 28, (ctx, w, h) => {
+  ctx.fillStyle = '#2c2f34';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#0c0d0f';
+  for (const [x, y] of [[8, 7], [24, 7], [0, 21], [16, 21], [32, 21]]) {
+    ctx.beginPath(); ctx.arc(x, y, 5.2, 0, Math.PI * 2); ctx.fill();
   }
-  // Blades are built facing z; turn the rotor to face the airflow axis.
-  if (axis === 'x') rotor.rotation.y = Math.PI / 2;
-  if (axis === 'y') rotor.rotation.x = Math.PI / 2;
-  rotor.userData.spinAxis = 'z';
+}, [repeatX, repeatY]);
+
+// Phillips screw: local z is the screw axis, head on top.
+const screwHeadMat = M.nickel;
+function screw(parent, r = 0.28) {
+  const g = group(parent);
+  cyl(r, 0.14, screwHeadMat, 'z', g, 20).position.z = 0.07;
+  cyl(r * 0.45, 0.4, screwHeadMat, 'z', g, 10).position.z = -0.2;
+  box(r * 1.3, r * 0.25, 0.04, M.dark, 0, 0, 0.13, g).userData.noOutline = true;
+  box(r * 0.25, r * 1.3, 0.04, M.dark, 0, 0, 0.13, g).userData.noOutline = true;
+  return g;
+}
+
+// ---------------------------------------------------------------- fans
+
+const rotors = [];
+const bladeGeoCache = new Map();
+function bladeGeometry(size, thickness) {
+  const key = `${size}/${thickness}`;
+  if (bladeGeoCache.has(key)) return bladeGeoCache.get(key);
+  const r0 = size * 0.14;
+  const r1 = size * 0.45;
+  const w = Math.min(size * 0.13, thickness * 1.4);
+  const s = new THREE.Shape();
+  s.moveTo(r0, -w * 0.35);
+  s.quadraticCurveTo((r0 + r1) / 2, -w * 0.8, r1, -w * 0.25);
+  s.quadraticCurveTo(r1 + w * 0.15, w * 0.45, r1 - w * 0.25, w * 0.9);
+  s.quadraticCurveTo((r0 + r1) / 2, w * 0.65, r0, w * 0.45);
+  s.closePath();
+  const depth = Math.max(0.03, size * 0.006);
+  const geo = new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: false, curveSegments: 10 });
+  geo.translate(0, 0, -depth / 2);
+  bladeGeoCache.set(key, geo);
+  return geo;
+}
+
+// A fan: square frame (optional), hub with an accent ring and nine pitched
+// blades on a rotor that spins at power-on. `axis` is the airflow axis.
+function fan(size, thickness, axis, parent, { frame = true } = {}) {
+  const g = group(parent);
+  const inner = group(g);
+  if (axis === 'x') inner.rotation.y = Math.PI / 2;
+  if (axis === 'y') inner.rotation.x = Math.PI / 2;
+  if (frame) {
+    const shape = roundedRectShape(size, size, size * 0.08);
+    const hole = new THREE.Path();
+    hole.absarc(0, 0, size * 0.47, 0, Math.PI * 2, true);
+    shape.holes.push(hole);
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 28 });
+    geo.translate(0, 0, -thickness / 2);
+    const frameMesh = shade(new THREE.Mesh(geo, M.fan));
+    inner.add(frameMesh);
+    g.userData.frame = frameMesh;
+    // Motor struts across the back.
+    for (let k = 0; k < 3; k++) {
+      const strut = group(inner, 0, 0, -thickness * 0.42);
+      strut.rotation.z = (k / 3) * Math.PI * 2 + 0.3;
+      box(size * 0.34, size * 0.025, thickness * 0.12, M.fan, size * 0.3, 0, 0, strut);
+    }
+  }
+  const rotor = group(inner);
+  cyl(size * 0.15, thickness * 0.8, M.plastic, 'z', rotor, 32);
+  const ring = new THREE.Mesh(new THREE.RingGeometry(size * 0.085, size * 0.12, 40), M.accent);
+  ring.position.z = thickness * 0.4 + 0.01;
+  ring.userData.noOutline = true;
+  rotor.add(ring);
+  const geo = bladeGeometry(size, thickness);
+  for (let i = 0; i < 9; i++) {
+    const pivot = group(rotor);
+    pivot.rotation.z = (i / 9) * Math.PI * 2;
+    const blade = shade(new THREE.Mesh(geo, M.blade));
+    blade.rotation.x = 0.55;
+    pivot.add(blade);
+  }
   rotors.push(rotor);
-  // Slightly lift blades off the frame face so they read as a rotor.
-  const faceOffset = thickness * 0.02;
-  if (axis === 'x') rotor.position.x = faceOffset; else if (axis === 'y') rotor.position.y = -faceOffset; else rotor.position.z = faceOffset;
   return g;
 }
 
@@ -111,7 +324,8 @@ function addOutline(object) {
   const lines = [];
   object.traverse((child) => {
     if (!child.isMesh || child.material.transparent || child.userData.noOutline) return;
-    const line = new THREE.LineSegments(new THREE.EdgesGeometry(child.geometry, 35), outlineMat);
+    const geo = child.userData.outlineGeo || child.geometry;
+    const line = new THREE.LineSegments(new THREE.EdgesGeometry(geo, 35), outlineMat);
     line.visible = false;
     line.raycast = () => {};
     child.add(line);
@@ -133,8 +347,15 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
 
 const scene = new THREE.Scene();
+// A soft studio environment gives metals and glass something to reflect.
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(renderer), 0.04).texture;
+pmrem.dispose();
+
 const camera = new THREE.PerspectiveCamera(38, 1, 0.5, 1200);
 const controls = new OrbitControls(camera, canvas);
 controls.enableDamping = true;
@@ -143,19 +364,23 @@ controls.minDistance = 10;
 controls.maxDistance = 180;
 controls.maxPolarAngle = Math.PI * 0.49;
 
-scene.add(new THREE.HemisphereLight(0xf4f1ea, 0x4a4a46, 1.6));
-const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+scene.add(new THREE.HemisphereLight(0xf4f1ea, 0x4a4a46, 0.55));
+const sun = new THREE.DirectionalLight(0xffffff, 2.1);
 sun.position.set(40, 90, 60);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 10, far: 250 });
-sun.shadow.bias = -0.0005;
+sun.shadow.bias = -0.0004;
+sun.shadow.normalBias = 0.02;
 scene.add(sun);
-const fill = new THREE.DirectionalLight(0xdfe8ff, 0.5);
+const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45);
 fill.position.set(-50, 30, -20);
 scene.add(fill);
+const rim = new THREE.DirectionalLight(0xffffff, 0.6);
+rim.position.set(-20, 40, -80);
+scene.add(rim);
 
-const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.18 }));
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShadowMaterial({ opacity: 0.2 }));
 floor.rotation.x = -Math.PI / 2;
 floor.receiveShadow = true;
 scene.add(floor);
@@ -180,6 +405,7 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', app
 const BOARD_DIMS = { atx: [24.4, 30.5], matx: [24.4, 24.4], itx: [17, 17] };
 const [BW, BH] = BOARD_DIMS[build.board];
 const itx = build.board === 'itx';
+const am4 = build.socket === 'am4';
 const SURFACE = 0.16;
 // Board-local point from "cm from the top-left corner" (rear I/O is on the left).
 const P = (x, y, z = SURFACE) => new THREE.Vector3(x - BW / 2, BH / 2 - y, z);
@@ -199,149 +425,414 @@ const holes = itx
   ? [[0.6, 0.6], [BW - 0.6, 0.6], [0.6, BH - 0.6], [BW - 0.6, BH - 0.6]]
   : [0.8, BW * 0.55, BW - 0.8].flatMap((x) => [0.8, BH * 0.55, BH - 0.8].map((y) => [x, y]))
     .filter(([x, y]) => !(build.board === 'matx' && x === BW * 0.55 && y === BH - 0.8));
+const slotNames = L.slots === 2 ? ['A1', 'B1'] : ['A1', 'A2', 'B1', 'B2'];
+const extraSlots = build.board === 'atx' ? 2 : build.board === 'matx' ? 1 : 0;
+
+// The board's printed face: solder mask, traces, vias, small parts and silkscreen.
+const PX = 40; // texture pixels per cm
+const pcbTex = canvasTexture(Math.round(BW * PX), Math.round(BH * PX), (ctx, w, h) => {
+  const r = rng(11);
+  ctx.fillStyle = '#1a221f';
+  ctx.fillRect(0, 0, w, h);
+  // Copper traces under the mask: short runs with 45° bends.
+  ctx.lineWidth = 2;
+  ctx.lineCap = 'round';
+  for (let i = 0; i < 220; i++) {
+    let x = r() * w;
+    let y = r() * h;
+    ctx.strokeStyle = `rgba(96,128,108,${0.06 + r() * 0.1})`;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    let dir = Math.floor(r() * 4) * 2;
+    for (let k = 0; k < 4; k++) {
+      const len = 30 + r() * 140;
+      dir = (dir + (r() > 0.5 ? 1 : 7)) % 8;
+      x += Math.cos((dir * Math.PI) / 4) * len;
+      y += Math.sin((dir * Math.PI) / 4) * len;
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  // Vias.
+  for (let i = 0; i < 500; i++) {
+    ctx.fillStyle = 'rgba(150,160,150,0.18)';
+    ctx.beginPath();
+    ctx.arc(r() * w, r() * h, 2.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Tiny surface-mount parts.
+  for (let i = 0; i < 260; i++) {
+    const x = r() * w;
+    const y = r() * h;
+    const horizontal = r() > 0.5;
+    const [pw, ph] = horizontal ? [10, 5] : [5, 10];
+    ctx.fillStyle = r() > 0.6 ? '#3b3326' : '#151617';
+    ctx.fillRect(x, y, pw, ph);
+    ctx.fillStyle = '#b9bcc0';
+    if (horizontal) { ctx.fillRect(x, y, 2, ph); ctx.fillRect(x + pw - 2, y, 2, ph); }
+    else { ctx.fillRect(x, y, pw, 2); ctx.fillRect(x, y + ph - 2, pw, 2); }
+  }
+  // Silkscreen.
+  const silk = 'rgba(226,229,222,0.82)';
+  ctx.fillStyle = silk;
+  ctx.strokeStyle = silk;
+  ctx.lineWidth = 3;
+  ctx.textBaseline = 'middle';
+  const c = (v) => v * PX;
+  const label = (text, x, y, size = 0.38, align = 'left', angle = 0) => {
+    ctx.save();
+    ctx.translate(c(x), c(y));
+    ctx.rotate(angle);
+    ctx.textAlign = align;
+    ctx.font = `700 ${Math.round(c(size))}px ${FONT}`;
+    ctx.fillText(text, 0, 0);
+    ctx.restore();
+  };
+  // Socket corner brackets.
+  const s = L.socket;
+  for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    const x = c(s.x + sx * 3.2);
+    const y = c(s.y + sy * 3.2);
+    ctx.beginPath();
+    ctx.moveTo(x - sx * c(0.8), y);
+    ctx.lineTo(x, y);
+    ctx.lineTo(x, y - sy * c(0.8));
+    ctx.stroke();
+  }
+  label(`CPU1 · ${SOCKET_LABEL}`, s.x - 3.2, s.y + 3.65);
+  label('CPU_PWR', L.eps.x + 1.3, L.eps.y);
+  label('ATX_24P', L.atx24.x - 1.4, L.atx24.y, 0.38, 'center', -Math.PI / 2);
+  slotNames.forEach((name, i) => label(name, L.ramX0 + i * 0.95, 15.4, 0.3, 'center'));
+  label(`${MEM_TYPE} DIMM`, L.ramX0 + L.slots * 0.95 + 0.4, 6, 0.34, 'center', -Math.PI / 2);
+  // M.2 footprint, so the empty slot reads as "a drive goes here".
+  ctx.setLineDash([c(0.3), c(0.2)]);
+  ctx.strokeRect(c(L.m2.x), c(L.m2.y - 1.1), c(8), c(2.2));
+  ctx.setLineDash([]);
+  label('M2_1', L.m2.x, L.m2.y - 1.55, 0.34);
+  label('PCIEX16_1', 3.5, L.pcieY - 0.75, 0.34);
+  label('F_PANEL', L.fpanel.x, L.fpanel.y - 0.75, 0.3, 'center');
+  label('SATA6G', L.sataPort.x - 1, L.sataPort.y - 1.2, 0.3, 'right');
+  // Board name, sized to fit the free space above the bottom edge.
+  const [nx, ny, ns, nw] = itx ? [3.5, 14.1, 0.4, 8.5] : [14, BH - 2.2, 0.55, BW - 15];
+  ctx.globalAlpha = 0.9;
+  ctx.textAlign = 'left';
+  fitText(ctx, (build.board_name || `BUILDBENCH ${BOARD_LABEL}`).toUpperCase(), c(nx), c(ny), c(nw), Math.round(c(ns)), 700);
+  ctx.globalAlpha = 1;
+});
 
 const boardGroup = group(scene);
 const pcbMesh = box(BW, BH, SURFACE, M.pcb, 0, 0, SURFACE / 2, boardGroup);
+decal(BW, BH, pcbTex, boardGroup, { at: [0, 0, SURFACE + 0.002], transparent: false, roughness: 0.62 });
 for (const [x, y] of holes) {
-  const ring = cyl(0.36, 0.03, M.metal, 'z', boardGroup, 16);
+  const ring = cyl(0.36, 0.03, M.gold, 'z', boardGroup, 20);
   ring.position.copy(P(x, y, SURFACE + 0.015));
+  ring.userData.noOutline = true;
 }
-// Rear I/O shroud, VRM heatsinks, chipset, headers.
-const ioH = itx ? 12.5 : 15;
-box(2.6, ioH, 3.6, M.dark, ...P(1.3, 0.8 + ioH / 2, SURFACE + 1.8).toArray(), boardGroup);
-if (itx) {
-  box(1.4, 8, 2, M.heatsink, ...P(3.8, 6.8, SURFACE + 1).toArray(), boardGroup);
-} else {
-  box(2, 9, 2, M.heatsink, ...P(4.4, 7.5, SURFACE + 1).toArray(), boardGroup);
-  box(7.5, 1.6, 2, M.heatsink, ...P(9.2, 2.5, SURFACE + 1).toArray(), boardGroup);
-  box(4.6, 4.6, 1, M.heatsink, ...P(BW - 6.2, BH - 6.5, SURFACE + 0.5).toArray(), boardGroup);
-}
-box(1.6, 5.4, 1.4, M.dark, ...P(L.atx24.x, L.atx24.y, SURFACE + 0.7).toArray(), boardGroup);
-box(1.9, 0.9, 1.2, M.dark, ...P(L.eps.x, L.eps.y, SURFACE + 0.6).toArray(), boardGroup);
-box(2, 0.5, 0.6, M.dark, ...P(L.fpanel.x, L.fpanel.y, SURFACE + 0.3).toArray(), boardGroup);
-box(0.9, 1.2, 0.8, M.dark, ...P(L.sataPort.x, L.sataPort.y, SURFACE + 0.4).toArray(), boardGroup);
 
-// PCIe slots (x16 first, then shorter ones on larger boards).
-const pcieSlot = box(8.9, 0.75, 1.1, M.slot, ...P(3.5 + 4.45, L.pcieY, SURFACE + 0.55).toArray(), boardGroup);
-const extraSlots = build.board === 'atx' ? 2 : build.board === 'matx' ? 1 : 0;
+// Finned heatsink: a base with fins running along its long side.
+function finnedHeatsink(w, h, d, x, y, parent) {
+  const g = group(parent, ...P(x, y, SURFACE).toArray());
+  box(w, h, d * 0.35, M.gunmetal, 0, 0, d * 0.175, g);
+  const alongY = h >= w;
+  const count = Math.round((alongY ? w : h) / 0.32);
+  for (let i = 0; i < count; i++) {
+    const o = -((alongY ? w : h) / 2) + 0.16 + i * 0.32;
+    const fin = alongY ? box(0.18, h, d * 0.65, M.gunmetal, o, 0, d * 0.675, g) : box(w, 0.18, d * 0.65, M.gunmetal, 0, o, d * 0.675, g);
+    fin.castShadow = false;
+  }
+  box(alongY ? 0.3 : w * 0.8, alongY ? h * 0.8 : 0.3, 0.04, M.accent, 0, 0, d + 0.02, g).userData.noOutline = true;
+  return g;
+}
+
+// Rear I/O shroud with an accent light bar.
+const ioH = itx ? 12.5 : 15;
+const shroud = rbox(2.6, ioH, 3.6, M.plastic, 0.35, ...P(1.3, 0.8 + ioH / 2, SURFACE + 1.8).toArray(), boardGroup);
+box(0.25, ioH - 2, 0.04, M.accent, ...P(2.1, 0.8 + ioH / 2, SURFACE + 3.62).toArray(), boardGroup).userData.noOutline = true;
+// Rear ports poking out past the board edge.
+const portKinds = ['usb', 'usb', 'eth', 'usb', 'usb', 'audio'];
+const portColors = { usb: 0x2f6fd8, eth: 0xc9c9c4, audio: 0xe8e8e8 };
+let portY = 1.6;
+for (const kind of portKinds) {
+  const size = kind === 'audio' ? 2.6 : kind === 'eth' ? 1.7 : 1.5;
+  if (portY + size > 0.8 + ioH) break;
+  const centre = P(-0.2, portY + size / 2, SURFACE + 1.1);
+  box(0.7, size - 0.15, 1.7, M.metal, centre.x, centre.y, centre.z, boardGroup);
+  box(0.05, size - 0.6, 0.35, mat(portColors[kind], { roughness: 0.5 }), centre.x - 0.36, centre.y, centre.z, boardGroup);
+  portY += size + 0.2;
+}
+
+// VRM: chokes and solid capacitors around the socket, under finned heatsinks.
+if (itx) {
+  finnedHeatsink(1.4, 8, 2, 3.8, 6.8, boardGroup);
+  for (let i = 0; i < 5; i++) cyl(0.22, 0.7, M.aluminium, 'z', boardGroup, 16).position.copy(P(5.2 + i * 1, 3.35, SURFACE + 0.35));
+} else {
+  for (let i = 0; i < 6; i++) box(0.8, 0.8, 0.6, M.choke, ...P(6.1, 4.4 + i * 1.05, SURFACE + 0.3).toArray(), boardGroup);
+  for (let i = 0; i < 6; i++) box(0.8, 0.8, 0.6, M.choke, ...P(6.9 + i * 1.05, 3.85, SURFACE + 0.3).toArray(), boardGroup);
+  if (!am4) for (let i = 0; i < 5; i++) cyl(0.22, 0.7, M.aluminium, 'z', boardGroup, 16).position.copy(P(7.6 + i * 1.05, 4.85, SURFACE + 0.35));
+  for (let i = 0; i < 4; i++) cyl(0.22, 0.7, M.aluminium, 'z', boardGroup, 16).position.copy(P(6.85, 6.2 + i * 1.2, SURFACE + 0.35));
+  finnedHeatsink(2, 9, 2, 4.4, 7.5, boardGroup);
+  finnedHeatsink(7.5, 1.6, 2, 9.2, 2.5, boardGroup);
+  // Chipset heatsink with a brushed cap.
+  const chip = rbox(4.6, 4.6, 1, M.gunmetal, 0.25, ...P(BW - 6.2, BH - 6.5, SURFACE + 0.5).toArray(), boardGroup);
+  decal(4, 4, brushedTex, chip, { at: [0, 0, 0.51], transparent: false, roughness: 0.3, metalness: 0.85 });
+  // CMOS battery between the PCIe slots.
+  cyl(1, 0.3, M.metal, 'z', boardGroup, 32).position.copy(P(BW - 7, L.pcieY + 2.03, SURFACE + 0.15));
+}
+
+// Connectors and headers.
+const header = (w, h, x, y, height = 0.6, material = M.plastic) => box(w, h, height, material, ...P(x, y, SURFACE + height / 2).toArray(), boardGroup);
+header(1.6, 5.4, L.atx24.x, L.atx24.y, 1.4, M.dark);
+header(1.9, 0.9, L.eps.x, L.eps.y, 1.2, M.dark);
+header(2, 0.5, L.fpanel.x, L.fpanel.y);
+header(1, 0.35, L.socket.x + 3.6, 1.2); // CPU fan header
+header(2, 0.5, BW - 9, BH - 0.8); // USB header
+header(1.6, 0.5, 2.2, BH - 0.8); // audio header
+for (let i = 0; i < 2; i++) box(0.9, 1.2, 0.8, M.dark, ...P(L.sataPort.x, L.sataPort.y + i * 1.5, SURFACE + 0.4).toArray(), boardGroup);
+
+// PCIe slots: the top x16 is metal-reinforced; larger boards get more slots.
+box(8.9, 0.75, 1.1, M.metal, ...P(3.5 + 4.45, L.pcieY, SURFACE + 0.55).toArray(), boardGroup);
+box(8.6, 0.22, 0.03, M.dark, ...P(3.5 + 4.45, L.pcieY, SURFACE + 1.11).toArray(), boardGroup).userData.noOutline = true;
 for (let i = 1; i <= extraSlots; i++) {
   box(i === 1 ? 3 : 8.9, 0.75, 1.1, M.slot, ...P(3.5 + (i === 1 ? 1.5 : 4.45), L.pcieY + i * 4.06, SURFACE + 0.55).toArray(), boardGroup);
 }
 const pcieLatch = box(0.6, 1, 1.1, M.slot, ...P(12.7, L.pcieY, SURFACE + 0.55).toArray(), boardGroup);
 
 // Socket, lever and (except AM4) load plate.
-const am4 = build.socket === 'am4';
 const sock = P(L.socket.x, L.socket.y);
 const socketTop = SURFACE + (am4 ? 0.6 : 0.45);
+const padTex = canvasTexture(256, 256, (ctx, w, h) => {
+  ctx.fillStyle = am4 ? '#e6e1d4' : '#2b261c';
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = am4 ? '#77736a' : '#d9b44a';
+  const n = 40;
+  for (let i = 0; i < n; i++) {
+    for (let j = 0; j < n; j++) {
+      // Leave the centre clear, like a real socket.
+      if (Math.abs(i - n / 2 + 0.5) < 6 && Math.abs(j - n / 2 + 0.5) < 6) continue;
+      ctx.beginPath();
+      ctx.arc((i + 0.5) * (w / n), (j + 0.5) * (h / n), am4 ? 1.6 : 1.9, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+});
 if (am4) {
   box(4.8, 4.8, 0.6, M.socketAm4, sock.x, sock.y, SURFACE + 0.3, boardGroup);
+  decal(4.2, 4.2, padTex, boardGroup, { at: [sock.x, sock.y, socketTop + 0.002], transparent: false });
+  // Cooler retention brackets above and below the socket.
+  for (const dy of [3.3, -3.3]) rbox(5.6, 0.6, 1, M.plastic, 0.2, sock.x, sock.y + dy, SURFACE + 0.5, boardGroup);
 } else {
   box(5.2, 5.2, 0.45, M.dark, sock.x, sock.y, SURFACE + 0.225, boardGroup);
-  box(4, 4, 0.06, M.gold, sock.x, sock.y, socketTop, boardGroup);
+  decal(4, 4, padTex, boardGroup, { at: [sock.x, sock.y, socketTop + 0.002], transparent: false, roughness: 0.35, metalness: 0.6 });
 }
 const leverPivot = group(boardGroup, sock.x + 2.9, sock.y - 2.6, socketTop);
-cyl(0.09, 5.2, M.metal, 'y', leverPivot).position.y = 2.6;
+cyl(0.09, 5.2, M.metal, 'y', leverPivot, 12).position.y = 2.6;
+cyl(0.16, 0.9, M.plastic, 'x', leverPivot, 12).position.set(0.35, 5.2, 0);
 let plate = null;
 if (!am4) {
   plate = group(boardGroup, sock.x, sock.y + 2.6, socketTop + 0.1);
-  for (const [w, h, x, y] of [[5.2, 0.4, 0, -0.2], [5.2, 0.4, 0, -5], [0.4, 5.2, -2.4, -2.6], [0.4, 5.2, 2.4, -2.6]]) {
-    box(w, h, 0.1, M.metal, x, y, 0, plate);
-  }
+  const shape = roundedRectShape(5.2, 5.2, 0.3, 0, -2.6);
+  shape.holes.push(roundedRectShape(3.9, 3.9, 0.2, 0, -2.6));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.08, bevelEnabled: false, curveSegments: 4 });
+  geo.translate(0, 0, -0.04);
+  plate.add(shade(new THREE.Mesh(geo, M.metal)));
+  box(1, 0.5, 0.08, M.metal, 0, -5.35, 0.05, plate);
 }
 
-// RAM slots and clips.
+// RAM slots (two-tone, so A2/B2 stand out) and their clips.
 const slotPositions = [];
 const clips = [];
 for (let i = 0; i < L.slots; i++) {
   const x = L.ramX0 + i * 0.95;
   const centre = P(x, 1.6 + 6.65);
   slotPositions.push(centre);
-  box(0.55, 13.3, 0.7, M.slot, centre.x, centre.y, SURFACE + 0.35, boardGroup);
+  const slotMat = L.slots === 4 && i % 2 === 0 ? M.slotAlt : M.slot;
+  box(0.55, 13.3, 0.7, slotMat, centre.x, centre.y, SURFACE + 0.35, boardGroup);
+  box(0.16, 12.6, 0.03, M.dark, centre.x, centre.y, SURFACE + 0.71, boardGroup).userData.noOutline = true;
   for (const end of [1, -1]) {
     const pivot = group(boardGroup, centre.x, centre.y + end * 6.65, SURFACE);
-    box(0.55, 0.5, 1, M.slot, 0, end * 0.25, 0.5, pivot);
+    box(0.55, 0.5, 1, slotMat, 0, end * 0.25, 0.5, pivot);
     clips.push({ pivot, end, slot: i });
   }
 }
 
-// M.2 connector.
+// M.2 connector and standoff.
 const m2Pos = P(L.m2.x, L.m2.y, SURFACE + 0.35);
 box(0.6, 2.4, 0.55, M.dark, m2Pos.x - 0.3, m2Pos.y, SURFACE + 0.27, boardGroup);
 cyl(0.25, 0.4, M.brass, 'z', boardGroup, 12).position.set(m2Pos.x + 8, m2Pos.y, SURFACE + 0.2);
 
 // ---------------------------------------------------------------- parts on the board
 
-// CPU
+// CPU: substrate, bevelled heat spreader with laser-etched markings, gold triangle.
 const cpu = group(boardGroup, sock.x, sock.y, socketTop);
-box(4, 4, 0.12, M.pcbDrive, 0, 0, 0.06, cpu);
-box(3.6, 3.6, 0.25, M.metal, 0, 0, 0.245, cpu);
+box(4, 4, 0.12, M.pcbGreen, 0, 0, 0.06, cpu);
+rbox(3.6, 3.6, 0.25, M.metal, 0.08, 0, 0, 0.245, cpu);
+const ihsTex = canvasTexture(256, 256, (ctx, w, h) => {
+  ctx.drawImage(brushedTex.image, 0, 0);
+  ctx.fillStyle = 'rgba(55,58,62,0.78)';
+  ctx.textBaseline = 'middle';
+  const name = (build.cpu_name || `${SOCKET_LABEL} processor`).toUpperCase();
+  const words = name.split(/\s+/);
+  const lines = words.length > 2 ? [words.slice(0, Math.ceil(words.length / 2)).join(' '), words.slice(Math.ceil(words.length / 2)).join(' ')] : [name];
+  lines.forEach((line, i) => fitText(ctx, line, 28, 96 + i * 34, 200, 26, 700));
+  ctx.font = `500 15px ${FONT}`;
+  ctx.fillText(`${SOCKET_LABEL} · BUILDBENCH`, 28, 180);
+  // A small 2D code.
+  const r = rng(5);
+  for (let i = 0; i < 8; i++) for (let j = 0; j < 8; j++) if (r() > 0.5) ctx.fillRect(190 + i * 5, 190 + j * 5, 5, 5);
+});
+decal(3.4, 3.4, ihsTex, cpu, { at: [0, 0, 0.372], transparent: false, roughness: 0.3, metalness: 0.85 });
 const tri = new THREE.Mesh(new THREE.ShapeGeometry(new THREE.Shape([new THREE.Vector2(0, 0), new THREE.Vector2(0.6, 0), new THREE.Vector2(0, 0.6)])), M.gold);
 tri.position.set(-1.95, -1.95, 0.125);
 cpu.add(tri);
 const CPU_TOP = socketTop + 0.37;
 
-// RAM sticks in the recommended slots.
+// RAM sticks in the recommended slots: PCB, heat spreader with a label, light bar.
+const ramLabelTex = labelTexture(512, 112, build.ram_name || `${MEM_TYPE} memory`, `${MEM_TYPE} · ${data.ram_sticks} × DIMM`);
 const used = L.slots === 2
   ? (data.ram_sticks === 1 ? [0] : [0, 1])
   : data.ram_sticks === 1 ? [1] : data.ram_sticks === 2 ? [1, 3] : [0, 1, 2, 3];
 const sticks = used.map((slot) => {
   const g = group(boardGroup, slotPositions[slot].x, slotPositions[slot].y, SURFACE + 2.05);
-  box(0.12, 13.3, 3.1, M.pcbDrive, 0, 0, -0.1, g);
-  box(0.7, 13.1, 2.9, M.dark, 0, 0, 0.1, g);
-  box(0.72, 13.1, 0.35, M.accent, 0, 0, 1.55, g);
+  box(0.12, 13.3, 3.1, M.pcbGreen, 0, 0, -0.1, g);
+  box(0.13, 12.4, 0.35, M.gold, 0, 0, -1.48, g).userData.noOutline = true;
+  rbox(0.7, 13.1, 2.7, M.gunmetal, 0.12, 0, 0, 0.05, g);
+  for (const side of [1, -1]) {
+    decal(11.6, 2.2, ramLabelTex, g, { normal: [side, 0, 0], right: [0, side, 0], at: [side * 0.355, 0, 0.05], transparent: false, roughness: 0.4, metalness: 0.5 });
+  }
+  rbox(0.5, 12.9, 0.4, M.accent, 0.12, 0, 0, 1.55, g);
   return g;
 });
 
-// M.2 drive (pivots at the connector end).
+// M.2 drive (pivots at the connector end): gold fingers, chips and a label sticker.
 const m2 = group(boardGroup, m2Pos.x, m2Pos.y, m2Pos.z);
-box(8, 2.2, 0.1, M.pcbDrive, 4, 0, 0, m2);
-box(1.8, 1.6, 0.18, M.dark, 2.2, 0, 0.12, m2);
-box(2.4, 1.6, 0.18, M.dark, 5.2, 0, 0.12, m2);
-box(1.2, 1.2, 0.05, M.accent, 7, 0, 0.08, m2);
-const m2Screw = cyl(0.28, 0.3, M.metal, 'z', boardGroup, 12);
+box(8, 2.2, 0.1, M.pcbGreen, 4, 0, 0, m2);
+box(0.5, 1.9, 0.11, M.gold, 0.3, 0, 0, m2).userData.noOutline = true;
+box(1.8, 1.6, 0.16, M.dark, 2.2, 0, 0.11, m2);
+box(2.4, 1.6, 0.16, M.dark, 5.2, 0, 0.11, m2);
+const m2Label = labelTexture(384, 108, build.storage_name || 'NVMe SSD', 'M.2 2280 · PCIe', { bg: '#e8e8e3', fg: '#1d1f22', sub: '#555a60' });
+decal(6.2, 1.75, m2Label, m2, { at: [3.9, 0, 0.195], transparent: false, roughness: 0.55 });
+const m2Screw = screw(boardGroup);
 
-// Cooler (air tower, stock, or AIO pump) with thermal paste.
-const paste = new THREE.Mesh(new THREE.SphereGeometry(0.55, 20, 12), M.paste);
+// Thermal paste.
+const paste = new THREE.Mesh(new THREE.SphereGeometry(0.55, 24, 14), M.paste);
 paste.position.set(sock.x, sock.y, CPU_TOP);
 paste.scale.set(1, 1, 0.4);
 boardGroup.add(paste);
 
+// Cooler: air tower, stock cooler or AIO pump.
 const cooler = group(boardGroup, sock.x, sock.y, CPU_TOP);
 if (build.cooler === 'air') {
-  box(4.2, 4.2, 0.8, M.copper, 0, 0, 0.4, cooler);
-  for (let i = 0; i < 4; i++) cyl(0.3, 13, M.copper, 'z', cooler, 12).position.set(-0.9 + i * 0.6, 0, 7.2);
-  for (let i = 0; i < 28; i++) box(5, 12.4, 0.12, M.heatsink, 0, 0, 2.6 + i * 0.47, cooler);
-  box(5.1, 12.5, 0.6, M.metal, 0, 0, 15.9, cooler);
+  box(4, 4, 0.25, M.nickel, 0, 0, 0.125, cooler);
+  rbox(4.4, 4.4, 0.9, M.aluminium, 0.15, 0, 0, 0.7, cooler);
+  // Four U-shaped nickel heatpipes rising through the fin stack.
+  for (let i = 0; i < 4; i++) {
+    const x = -0.9 + i * 0.6;
+    const yOff = 1.6 + i * 1.2;
+    const curve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x, -yOff, 15.4),
+      new THREE.Vector3(x, -yOff, 3.2),
+      new THREE.Vector3(x, -yOff * 0.55, 1.2),
+      new THREE.Vector3(x, 0, 0.75),
+      new THREE.Vector3(x, yOff * 0.55, 1.2),
+      new THREE.Vector3(x, yOff, 3.2),
+      new THREE.Vector3(x, yOff, 15.4),
+    ]);
+    cooler.add(shade(new THREE.Mesh(new THREE.TubeGeometry(curve, 64, 0.3, 12, false), M.nickel)));
+  }
+  for (let i = 0; i < 28; i++) {
+    const fin = box(5, 12.4, 0.1, M.aluminium, 0, 0, 2.6 + i * 0.47, cooler);
+    fin.castShadow = i % 3 === 0;
+  }
+  const top = rbox(5.2, 12.6, 0.5, M.gunmetal, 0.15, 0, 0, 15.9, cooler);
+  decal(4.4, 11, labelTexture(440, 1100, '', '', { bg: '#2d3036', stripe: false }), top, { at: [0, 0, 0.26], transparent: false, roughness: 0.35, metalness: 0.7 });
+  box(0.6, 10, 0.04, M.accent, 0, 0, 16.17, cooler).userData.noOutline = true;
+  for (const [x, y] of [[-0.9, -1.6], [-0.3, -2.8], [0.3, -4], [0.9, -5.2], [-0.9, 1.6], [-0.3, 2.8], [0.3, 4], [0.9, 5.2]]) {
+    cyl(0.3, 0.12, M.nickel, 'z', cooler, 16).position.set(x, y, 16.2);
+  }
   const f = fan(12, 2.5, 'x', cooler);
   f.position.set(3.8, 0, 9);
 } else if (build.cooler === 'stock') {
-  const body = cyl(4.6, 3.4, M.heatsink, 'z', cooler, 40);
-  body.position.z = 1.9;
-  const f = fan(8.4, 1.2, 'z', cooler);
-  f.position.z = 4.2;
-  f.children[0].visible = false;
+  // Radial aluminium fins around a copper core, fan in a round shroud on top.
+  cyl(1.4, 3.2, M.copper, 'z', cooler, 32).position.z = 1.6;
+  for (let i = 0; i < 36; i++) {
+    const pivot = group(cooler, 0, 0, 1.7);
+    pivot.rotation.z = (i / 36) * Math.PI * 2;
+    const fin = box(3.1, 0.12, 3.2, M.aluminium, 2.9, 0, 0, pivot);
+    fin.rotation.z = 0.35;
+    fin.castShadow = i % 3 === 0;
+  }
+  const ringShape = new THREE.Shape();
+  ringShape.absarc(0, 0, 4.7, 0, Math.PI * 2, false);
+  const ringHole = new THREE.Path();
+  ringHole.absarc(0, 0, 4.2, 0, Math.PI * 2, true);
+  ringShape.holes.push(ringHole);
+  const ringGeo = new THREE.ExtrudeGeometry(ringShape, { depth: 1.3, bevelEnabled: false, curveSegments: 40 });
+  const shroudRing = shade(new THREE.Mesh(ringGeo, M.plastic));
+  shroudRing.position.z = 3.4;
+  cooler.add(shroudRing);
+  const f = fan(8.4, 1.1, 'z', cooler, { frame: false });
+  f.position.z = 4.05;
 }
 const pump = group(boardGroup, sock.x, sock.y, CPU_TOP);
 if (build.cooler === 'aio') {
-  cyl(2.9, 3.2, M.dark, 'z', pump, 40).position.z = 1.6;
-  cyl(2.95, 0.3, M.accent, 'z', pump, 40).position.z = 3.1;
-  cyl(0.6, 1.4, M.dark, 'x', pump, 12).position.set(3, 0.9, 2);
-  cyl(0.6, 1.4, M.dark, 'x', pump, 12).position.set(3, -0.9, 2);
+  cyl(2.9, 3.0, M.plastic, 'z', pump, 48).position.z = 1.5;
+  cyl(2.95, 0.3, M.accent, 'z', pump, 48).position.z = 3.1;
+  const cap = cyl(2.6, 0.2, M.gunmetal, 'z', pump, 48);
+  cap.position.z = 3.35;
+  const capTex = canvasTexture(256, 256, (ctx, w, h) => {
+    ctx.fillStyle = '#25282d';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+    ctx.lineWidth = 3;
+    for (const rr of [100, 80]) { ctx.beginPath(); ctx.arc(w / 2, h / 2, rr, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.fillStyle = '#e7e9ec';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    fitText(ctx, (build.cooler_name || 'Liquid cooler').toUpperCase(), w / 2, h / 2, 150, 24, 700);
+  });
+  const capDecal = new THREE.Mesh(new THREE.CircleGeometry(2.5, 48), new THREE.MeshStandardMaterial({ map: capTex, roughness: 0.35, metalness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }));
+  capDecal.position.z = 3.46;
+  capDecal.userData.noOutline = true;
+  pump.add(capDecal);
+  for (const dy of [0.9, -0.9]) {
+    cyl(0.62, 1.4, M.gunmetal, 'x', pump, 16).position.set(3, dy, 2);
+    cyl(0.68, 0.3, M.nickel, 'x', pump, 16).position.set(3.7, dy, 2);
+  }
 }
 
-// Graphics card in the top PCIe slot.
+// Graphics card in the top PCIe slot: PCB, backplate, gold fingers, shroud,
+// two fans with bezels, a named top edge and an I/O bracket.
 const gpu = group(boardGroup, -BW / 2, BH / 2 - L.pcieY, SURFACE);
 const GPU = { len: 28, height: 11.6 };
-box(GPU.len - 1, 0.16, GPU.height - 0.6, M.pcbDrive, -1.1 + GPU.len / 2, -0.1, 0.6 + (GPU.height - 0.6) / 2, gpu);
-box(GPU.len, 3.7, GPU.height, M.dark, -1.1 + GPU.len / 2, -2.1, 0.8 + GPU.height / 2, gpu);
-box(GPU.len - 2, 0.3, 0.4, M.accent, -1.1 + GPU.len / 2, -1.1, 0.8 + GPU.height + 0.05, gpu);
+const gx = -1.1 + GPU.len / 2;
+box(GPU.len - 1, 0.16, GPU.height - 0.6, M.pcb, gx, -0.1, 0.6 + (GPU.height - 0.6) / 2, gpu);
+rbox(GPU.len - 1, 0.12, GPU.height - 0.8, M.gunmetal, 0.05, gx, 0.08, 0.7 + (GPU.height - 0.8) / 2, gpu);
+box(8.3, 0.17, 0.7, M.gold, 7.95, -0.1, 0.35, gpu).userData.noOutline = true;
+rbox(GPU.len, 3.7, GPU.height, M.plastic, 0.4, gx, -2.1, 0.8 + GPU.height / 2, gpu);
+box(GPU.len - 2, 0.3, 0.4, M.accent, gx, -1.1, 0.8 + GPU.height + 0.05, gpu);
+const gpuLabel = labelTexture(1024, 120, build.gpu_name || 'Graphics card', 'PCIe x16 · 2 slot', { bg: '#2a2c31' });
+decal(20, 1.8, gpuLabel, gpu, { at: [gx - 2, -2.6, 0.8 + GPU.height + 0.012], transparent: false, roughness: 0.45 });
 box(0.1, 4.6, 12.4, M.metal, -1.15, -2, 6.6, gpu);
+box(0.6, 4.6, 0.1, M.metal, -1.45, -2, 12.8, gpu);
+for (const [z, h] of [[3, 1.1], [5, 1.1], [7.2, 1.4], [9.6, 1.4]]) box(0.05, 1.1, h, M.dark, -1.21, -2.4, z, gpu).userData.noOutline = true;
 for (const fx of [7, 19]) {
-  const f = fan(9, 0.8, 'y', gpu);
+  const f = fan(9, 0.8, 'y', gpu, { frame: false });
   f.position.set(-1.1 + fx, -4.05, 0.8 + GPU.height / 2);
+  const bezel = new THREE.Mesh(new THREE.RingGeometry(4.55, 4.85, 56), M.metal);
+  bezel.rotation.x = Math.PI / 2;
+  bezel.position.set(-1.1 + fx, -3.96, 0.8 + GPU.height / 2);
+  bezel.userData.noOutline = true;
+  gpu.add(bezel);
 }
 const gpuPower = new THREE.Vector3(-1.1 + GPU.len / 2 + 7, -1.5, 0.8 + GPU.height + 0.4);
 box(2.4, 1, 0.8, M.slot, gpuPower.x, gpuPower.y, gpuPower.z, gpu);
+// Bracket screws (board-local, so they can be driven in after the card is seated).
+const gpuScrewPos = [-1, -3].map((dy) => new THREE.Vector3(-BW / 2 - 1.45, BH / 2 - L.pcieY + dy, SURFACE + 12.86));
+const gpuScrews = gpuScrewPos.map((p) => {
+  const s = screw(boardGroup, 0.3);
+  s.position.copy(p);
+  return s;
+});
 
 // ---------------------------------------------------------------- case
 
@@ -354,21 +845,39 @@ const casePanels = [
   box(0.3, CASE.H, CASE.D, M.caseMetal, CASE.L / 2, 0, CASE.D / 2, caseGroup),
   box(0.3, CASE.H, CASE.D, M.caseMetal, -CASE.L / 2, 0, CASE.D / 2, caseGroup),
 ];
-const caseEdges = new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.5 });
+const caseEdges = new THREE.LineBasicMaterial({ color: 0x888888, transparent: true, opacity: 0.45 });
 for (const panel of casePanels) {
   const edges = new THREE.LineSegments(new THREE.EdgesGeometry(panel.geometry), caseEdges);
   panel.add(edges);
 }
-for (const [x, z] of [[-18, 3], [18, 3], [-18, 19], [18, 19]]) {
-  box(3, 1, 2, M.dark, x, -CASE.H / 2 - 0.5, z, caseGroup);
-}
-const powerLed = new THREE.Mesh(new THREE.SphereGeometry(0.35, 12, 8), M.led);
+// Mesh top and front, so the airflow path reads.
+decal(CASE.L - 6, CASE.D - 4, meshGrilleTex(30, 14), caseGroup, { normal: [0, 1, 0], at: [0, CASE.H / 2 + 0.16, CASE.D / 2], transparent: false, roughness: 0.6 });
+decal(CASE.D - 4, CASE.H - 6, meshGrilleTex(14, 30), caseGroup, { normal: [1, 0, 0], right: [0, 0, -1], at: [CASE.L / 2 + 0.16, 0, CASE.D / 2], transparent: false, roughness: 0.6 });
+// Fans: two front intakes and a rear exhaust.
+for (const y of [7, -6]) fan(12, 2.5, 'x', caseGroup).position.set(CASE.L / 2 - 1.6, y, 11);
+const boardTopY = CASE.H / 2 - 2.6;
+fan(12, 2.5, 'x', caseGroup).position.set(-CASE.L / 2 + 1.6, boardTopY - 7.5, 11);
+// Cable-routing grommets beside the board.
+const boardRightX = -CASE.L / 2 + 1.6 + BW;
+for (const y of [10, 0, -10]) rbox(1.6, 5, 0.12, M.rubber, 0.2, boardRightX + 2.2, y, 0.06, caseGroup);
+// Rubber feet, power button and LED.
+for (const [x, z] of [[-18, 3], [18, 3], [-18, 19], [18, 19]]) rbox(3, 1, 2, M.rubber, 0.3, x, -CASE.H / 2 - 0.5, z, caseGroup);
+const powerLed = new THREE.Mesh(new THREE.SphereGeometry(0.35, 16, 10), M.led);
 powerLed.position.set(CASE.L / 2 + 0.2, CASE.H / 2 - 3, CASE.D - 3);
 caseGroup.add(powerLed);
-box(0.3, 1.4, 1.4, M.dark, CASE.L / 2 + 0.2, CASE.H / 2 - 5, CASE.D - 3, caseGroup);
+cyl(0.7, 0.3, M.metal, 'x', caseGroup, 32).position.set(CASE.L / 2 + 0.2, CASE.H / 2 - 5, CASE.D - 3);
 
+// Tempered-glass side panel with a dark printed border.
 const sideGlass = box(CASE.L - 0.4, CASE.H - 0.4, 0.3, M.glass, 0, 0, CASE.D + 0.15, caseGroup);
 sideGlass.userData.noOutline = true;
+const borderTex = canvasTexture(440, 460, (ctx, w, h) => {
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = 'rgba(12,13,15,0.92)';
+  const b = 12;
+  ctx.fillRect(0, 0, w, b); ctx.fillRect(0, h - b, w, b); ctx.fillRect(0, 0, b, h); ctx.fillRect(w - b, 0, b, h);
+});
+const glassBorder = decal(CASE.L - 0.4, CASE.H - 0.4, borderTex, sideGlass, { at: [0, 0, 0.16] });
+glassBorder.material.depthWrite = false;
 
 // Where the board sits in the case (case-local), and helpers to map board points.
 const boardInCase = new THREE.Vector3(-CASE.L / 2 + 1.6 + BW / 2, CASE.H / 2 - 2.6 - BH / 2, 0.9);
@@ -382,7 +891,7 @@ for (let i = 0; i < coverCount; i++) {
   slotCovers.push(box(0.15, 1.7, 11, M.metal, -CASE.L / 2 + 0.25, y, 7.5, caseGroup));
 }
 
-// Standoffs and I/O shield.
+// Standoffs (hex brass) and I/O shield.
 const standoffs = holes.map(([x, y]) => {
   const s = cyl(0.3, 0.9, M.brass, 'z', caseGroup, 6);
   const p = boardToCase(P(x, y, 0));
@@ -392,30 +901,41 @@ const standoffs = holes.map(([x, y]) => {
 const ioShieldPos = new THREE.Vector3(-CASE.L / 2 + 0.25, boardInCase.y + BH / 2 - 0.8 - ioH / 2, boardInCase.z + SURFACE + 1.8);
 const ioShield = box(0.12, ioH + 0.6, 4.4, M.metal, ioShieldPos.x, ioShieldPos.y, ioShieldPos.z, caseGroup);
 
-// Power supply (bottom rear, fan down).
+// Power supply (bottom rear, fan down): rounded shell, side label, grille, modular sockets.
 const psuPos = new THREE.Vector3(-CASE.L / 2 + 0.5 + 7, -CASE.H / 2 + 0.3 + 4.3, 11);
 const psu = group(caseGroup, psuPos.x, psuPos.y, psuPos.z);
-box(14, 8.6, 15, M.dark, 0, 0, 0, psu);
-const psuFan = fan(12, 0.3, 'y', psu);
-psuFan.position.y = -4.4;
+rbox(14, 8.6, 15, M.gunmetal, 0.35, 0, 0, 0, psu);
+const psuLabel = labelTexture(512, 316, build.psu_name || 'Power supply', build.psu === 'modular' ? 'Fully modular' : 'Fixed cables');
+decal(12, 7.4, psuLabel, psu, { at: [0, 0, 7.51], transparent: false, roughness: 0.4, metalness: 0.4 });
+decal(12.4, 12.4, meshGrilleTex(12, 12), psu, { normal: [0, -1, 0], at: [0, -4.31, 0], transparent: false });
+decal(13, 7.6, meshGrilleTex(12, 7), psu, { normal: [-1, 0, 0], right: [0, 0, 1], at: [-7.01, 0, 0], transparent: false });
 box(0.2, 1.4, 2.4, M.slot, -7.1, 2.5, -4, psu);
 if (build.psu === 'modular') {
-  for (let i = 0; i < 4; i++) box(0.3, 1.2, 2.4, M.slot, 7.1, 2.5 - (i % 2) * 2, -4 + Math.floor(i / 2) * 5, psu);
+  for (let i = 0; i < 4; i++) box(0.3, 1.2, 2.4, M.dark, 7.1, 2.5 - (i % 2) * 2, -4 + Math.floor(i / 2) * 5, psu);
 }
 const psuFront = psuPos.x + 7.2;
 
-// AIO radiator at the top, plus tubes.
+// AIO radiator at the top (finned core between end tanks), plus braided tubes.
 const radiator = group(caseGroup, -4, CASE.H / 2 - 0.3 - 1.35, 13);
 let tubes = [];
 if (build.cooler === 'aio') {
-  box(27.5, 2.7, 12, M.dark, 0, 0, 0, radiator);
+  const finTex = (rx) => canvasTexture(16, 8, (ctx, w, h) => {
+    ctx.fillStyle = '#3d4249';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#14161a';
+    ctx.fillRect(0, 0, 6, h);
+  }, [rx, 1]);
+  box(25, 2.7, 12, M.gunmetal, 0, 0, 0, radiator);
+  decal(24.8, 2.5, finTex(100), radiator, { at: [0, 0, 6.01], transparent: false, metalness: 0.6, roughness: 0.4 });
+  decal(24.8, 11.8, finTex(100), radiator, { normal: [0, 1, 0], at: [0, 1.36, 0], transparent: false, metalness: 0.6, roughness: 0.4 });
+  for (const ex of [-13.1, 13.1]) rbox(1.3, 3.1, 12.4, M.plastic, 0.25, ex, 0, 0, radiator);
   for (const fx of [-6.5, 6.5]) {
     const f = fan(12, 2.5, 'y', radiator);
     f.position.set(fx, -2.7, 0);
   }
   const pumpCase = boardToCase(new THREE.Vector3(sock.x + 3.4, sock.y, CPU_TOP + 2));
   tubes = [0.9, -0.9].map((dy) => {
-    const start = new THREE.Vector3(pumpCase.x, pumpCase.y + dy, pumpCase.z);
+    const start = new THREE.Vector3(pumpCase.x + 0.6, pumpCase.y + dy, pumpCase.z);
     const end = new THREE.Vector3(radiator.position.x + 13, radiator.position.y - 1, radiator.position.z + dy * 2);
     const curve = new THREE.CatmullRomCurve3([
       start,
@@ -423,8 +943,9 @@ if (build.cooler === 'aio') {
       new THREE.Vector3(end.x + 2, end.y - 6, end.z - 1),
       end,
     ]);
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.55, 10, false), M.cable);
-    tube.castShadow = true;
+    const tube = shade(new THREE.Mesh(new THREE.TubeGeometry(curve, 48, 0.55, 12, false), M.cable));
+    tube.userData.segments = 48;
+    tube.userData.indexPerSegment = 12 * 6;
     caseGroup.add(tube);
     return tube;
   });
@@ -433,25 +954,57 @@ if (build.cooler === 'aio') {
 // 2.5" SATA SSD on the case floor near the front.
 const sataPos = new THREE.Vector3(CASE.L / 2 - 8, -CASE.H / 2 + 0.5, 8);
 const sata = group(caseGroup, sataPos.x, sataPos.y, sataPos.z);
-box(10, 0.7, 7, M.dark, 0, 0, 0, sata);
-box(5, 0.05, 3.5, M.accent, 0, 0.36, 0, sata);
+rbox(10, 0.7, 7, M.gunmetal, 0.15, 0, 0, 0, sata);
+decal(8.4, 5.4, labelTexture(420, 270, build.storage_name || 'SATA SSD', '2.5" · SATA III'), sata, { normal: [0, 1, 0], at: [0, 0.36, 0], transparent: false, roughness: 0.45 });
 
-// Motherboard box (the "bench").
+// Motherboard box (the "bench") with a printed front.
 const BENCH = new THREE.Vector3(52, 0, 16);
-const moboBox = box(30, 6, 36, M.box, BENCH.x, 3, BENCH.z, scene);
+const moboBox = rbox(30, 6, 36, M.box, 0.3, BENCH.x, 3, BENCH.z, scene);
+decal(28, 4.6, labelTexture(900, 148, build.board_name || `${BOARD_LABEL} motherboard`, `${SOCKET_LABEL} · ${MEM_TYPE}`, { bg: '#26272b' }), moboBox, { at: [0, -0.2, 18.01], transparent: false, roughness: 0.7 });
 const moboStripe = box(30.1, 0.4, 36.1, M.accent, BENCH.x, 4.6, BENCH.z, scene);
+
+// A screwdriver that appears when a screw is being driven (tip at the origin, shaft up +y).
+const screwdriver = group(scene);
+cyl(0.12, 5, M.nickel, 'y', screwdriver, 12).position.y = 2.7;
+const tip = shade(new THREE.Mesh(new THREE.ConeGeometry(0.13, 0.35, 4), M.nickel));
+tip.rotation.x = Math.PI;
+tip.position.y = 0.17;
+screwdriver.add(tip);
+cyl(0.62, 4.4, M.plastic, 'y', screwdriver, 24).position.y = 7.4;
+cyl(0.64, 0.7, M.accent, 'y', screwdriver, 24).position.y = 5.6;
+for (let i = 0; i < 8; i++) {
+  const rib = box(0.18, 3.4, 0.18, M.rubber, 0, 7.6, 0, screwdriver);
+  rib.position.x = Math.cos((i / 8) * Math.PI * 2) * 0.62;
+  rib.position.z = Math.sin((i / 8) * Math.PI * 2) * 0.62;
+}
+screwdriver.visible = false;
+const _up = new THREE.Vector3(0, 1, 0);
+const _zAxis = new THREE.Vector3(0, 0, 1);
+// Put the screwdriver tip on `target`'s head, along the target's local z axis.
+function driveScrew(target, spin) {
+  target.updateWorldMatrix(true, false);
+  const pos = new THREE.Vector3().setFromMatrixPosition(target.matrixWorld);
+  const axis = _zAxis.clone().transformDirection(target.matrixWorld);
+  screwdriver.position.copy(pos).addScaledVector(axis, 0.15);
+  screwdriver.quaternion.setFromUnitVectors(_up, axis);
+  screwdriver.rotateY(spin);
+  screwdriver.visible = true;
+}
 
 // ---------------------------------------------------------------- cables
 
 function cable(points, radius, parent = caseGroup) {
   const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.2);
   const tubular = 80;
-  const radial = 8;
-  const mesh = new THREE.Mesh(new THREE.TubeGeometry(curve, tubular, radius, radial, false), M.cable.clone());
-  mesh.castShadow = true;
+  const radial = 12;
+  const material = M.cable.clone();
+  material.map = braidTex.clone();
+  material.map.needsUpdate = true;
+  material.map.repeat.set(Math.max(8, curve.getLength() * 2), 2);
+  const mesh = shade(new THREE.Mesh(new THREE.TubeGeometry(curve, tubular, radius, radial, false), material));
   mesh.userData.indexPerSegment = radial * 6;
   mesh.userData.segments = tubular;
-  const plug = box(radius * 3.2, radius * 3.2, radius * 3.2, M.slot, 0, 0, 0, parent);
+  const plug = rbox(radius * 3.2, radius * 3.2, radius * 3.2, M.dark, radius * 0.4, 0, 0, 0, parent);
   plug.position.copy(points[points.length - 1]);
   mesh.userData.plug = plug;
   parent.add(mesh);
@@ -469,7 +1022,6 @@ const caseP = (x, y, z) => boardToCase(P(x, y, z));
 const psuTop = psuPos.y + 4.3;
 const a24 = caseP(L.atx24.x + 0.9, L.atx24.y, SURFACE + 0.7);
 const eps = caseP(L.eps.x, L.eps.y - 0.6, SURFACE + 0.6);
-const boardTopY = boardInCase.y + BH / 2;
 const cables = [
   cable([
     new THREE.Vector3(psuFront + 0.2, psuPos.y + 2.5, 7),
@@ -563,15 +1115,16 @@ const ANIMS = {
   },
   m2: {
     objects: [m2, m2Screw],
-    apply(t) {
+    apply(t, phase) {
       const slide = seg(t, 0, 0.42);
       const press = seg(t, 0.45, 0.62);
       const screw = seg(t, 0.66, 0.95);
       m2.position.x = m2Pos.x + (1 - slide) * 3;
       m2.position.z = m2Pos.z + (1 - slide) * 1.4;
       m2.rotation.y = -0.52 * (1 - press);
-      m2Screw.position.set(m2Pos.x + 8, m2Pos.y, SURFACE + 0.6 + (1 - screw) * 3);
-      m2Screw.rotation.y = screw * Math.PI * 6;
+      m2Screw.position.set(m2Pos.x + 8, m2Pos.y, SURFACE + 0.4 + (1 - screw) * 3);
+      m2Screw.rotation.z = screw * Math.PI * 6;
+      if (phase === 'active' && t > 0.6 && t < 0.98) driveScrew(m2Screw, screw * Math.PI * 6);
     },
     focus: () => ({ target: m2Pos.clone().add(new THREE.Vector3(4, 0, 0)).applyMatrix4(benchMatrix), offset: [6, 24, 20] }),
   },
@@ -662,7 +1215,7 @@ const ANIMS = {
       const grow = seg(t, 0.75, 1);
       for (const tube of tubes) {
         tube.visible = grow > 0;
-        tube.geometry.setDrawRange(0, Math.floor(grow * 48) * 60);
+        tube.geometry.setDrawRange(0, Math.floor(grow * tube.userData.segments) * tube.userData.indexPerSegment);
       }
     },
     focus: () => ({ target: sock.clone().add(new THREE.Vector3(3, 0, 3)).applyMatrix4(caseMatrix), offset: [12, -2, 34] }),
@@ -675,17 +1228,26 @@ const ANIMS = {
     focus: () => ({ target: caseLocalToWorld(sataPos), offset: [14, 12, 36] }),
   },
   gpu: {
-    objects: [gpu],
-    apply(t) {
+    objects: [gpu, ...gpuScrews],
+    apply(t, phase) {
       for (const cover of slotCovers.slice(0, 2)) {
-        const p = seg(t, 0, 0.28);
+        const p = seg(t, 0, 0.22);
         cover.position.z = 7.5 + p * 12;
         cover.visible = p < 1;
       }
-      const drop = seg(t, 0.32, 0.8);
-      const click = Math.sin(seg(t, 0.8, 1) * Math.PI) * 0.25;
+      const drop = seg(t, 0.25, 0.6);
+      const click = Math.sin(seg(t, 0.6, 0.7) * Math.PI) * 0.25;
       gpu.position.z = SURFACE + (1 - drop) * 18 + click;
       pcieLatch.rotation.y = click * 1.4;
+      // Bracket screws go in one after the other.
+      gpuScrews.forEach((s, i) => {
+        const a = 0.72 + i * 0.13;
+        const p = seg(t, a, a + 0.12);
+        s.position.z = gpuScrewPos[i].z + (1 - p) * 2.5;
+        s.rotation.z = p * Math.PI * 5;
+        s.visible = phase !== 'before' && t >= a - 0.02;
+        if (phase === 'active' && t >= a - 0.02 && t < a + 0.13) driveScrew(s, p * Math.PI * 5);
+      });
     },
     focus: () => ({ target: P(12, L.pcieY, 5).applyMatrix4(caseMatrix), offset: [18, 6, 46] }),
   },
@@ -694,7 +1256,7 @@ const ANIMS = {
     apply(t, phase) {
       cables.forEach((c, i) => {
         growCable(c, seg(t, i * 0.1, 0.55 + i * 0.08));
-        c.material.color.copy(phase === 'active' ? M.accent.color : M.cable.color);
+        c.material.emissive.copy(M.accent.color).multiplyScalar(phase === 'active' ? 0.45 : 0);
       });
     },
     focus: () => ({ target: caseLocalToWorld(new THREE.Vector3(0, -2, 4)), offset: [24, 8, 62] }),
@@ -791,6 +1353,7 @@ function updateLabel() {
 // ---------------------------------------------------------------- frame loop
 
 function applyStep(index, t) {
+  screwdriver.visible = false;
   caseGroup.visible = after('standoffs', index);
   steps.forEach((step, i) => {
     const anim = ANIMS[step.anim];
