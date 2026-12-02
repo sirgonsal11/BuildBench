@@ -1609,6 +1609,15 @@ class AssemblyGuideTests(TestCase):
         self.assertLess(ids.index('radiator'), ids.index('board'))
         self.assertLess(ids.index('board'), ids.index('pump'))
 
+    def test_pump_step_has_no_air_cooler_instructions(self):
+        steps = assembly.generate_steps(assembly.normalize_build({'cooler': 'aio'}))
+        pump = next(s for s in steps if s['id'] == 'pump')
+        text = ' '.join(pump['instructions'] + [pump['tip']]).lower()
+        self.assertNotIn('heatsink', text)
+        self.assertNotIn('clip the fan', text)
+        self.assertNotIn('raise the fan', text)
+        self.assertIn('aio_pump', text)
+
     def test_storage_and_gpu_choices_add_or_remove_steps(self):
         ids = self.ids(storage='sata', gpu='none')
         self.assertIn('sata', ids)

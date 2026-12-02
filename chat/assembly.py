@@ -200,6 +200,29 @@ def _cooler_step(build, stage):
     )
 
 
+
+def _pump_step(build):
+    intel = SOCKET_INFO[build['socket']]['brand'] == 'intel'
+    bracket = (
+        'Fit the AIO\'s backplate behind the socket from the back of the board, then screw the standoffs in from the front.'
+        if intel else
+        'Remove the plastic brackets on either side of the socket (keep the stock backplate behind the board), then screw in the AIO\'s AMD standoffs.'
+    )
+    return _step(
+        'pump', 'Mount the AIO pump block', 'pump', 'pump', 'case',
+        'Spread thermal paste and mount the pump block on the CPU.',
+        [
+            'Peel the plastic film off the cold plate on the bottom of the pump block.',
+            'If the cold plate has no pre-applied paste, put a pea-sized dot of thermal paste in the middle of the CPU. Mounting pressure spreads it.',
+            bracket,
+            'Turn the pump so the tubes have slack and do not press against the RAM or the radiator fans, then lower it straight onto the CPU.',
+            'Tighten the thumbscrews a few turns at a time in a cross pattern until they stop.',
+            'Plug the pump cable into AIO_PUMP (or CPU_FAN) and the radiator fans into CPU_OPT / SYS_FAN.',
+        ],
+        ['Forgetting the plastic film on the cold plate is the most common mistake here — the CPU will overheat within minutes.'],
+        tip='Before tightening, turn the pump so its logo reads upright and the tubes run to the radiator without kinking.',
+    )
+
 def generate_steps(build):
     """Return the ordered list of assembly steps for a normalized build."""
     info = SOCKET_INFO[build['socket']]
@@ -323,15 +346,7 @@ def generate_steps(build):
     ))
 
     if aio:
-        steps.append(_cooler_step(build, 'case'))
-        steps[-1].update({
-            'id': 'pump',
-            'title': 'Mount the AIO pump block',
-            'part': 'pump',
-            'anim': 'pump',
-            'summary': 'Spread thermal paste and mount the pump block on the CPU.',
-        })
-        steps[-1]['instructions'][-1] = 'Plug the pump cable into AIO_PUMP (or CPU_FAN) and the radiator fans into CPU_OPT / SYS_FAN.'
+        steps.append(_pump_step(build))
 
     if has_sata:
         steps.append(_step(
