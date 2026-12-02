@@ -29,6 +29,11 @@ from ingestion.preprocessing import clean_text, split_passages
 from django.core.files.storage import default_storage
 from ingestion import readers
 
+from .recommendations import (
+    parse_component_rows,
+    select_component_candidates,
+)
+
 FETCH_TIMEOUT_SECONDS = 10
 # Kept modest: some sites drop connections when hit with many requests at once.
 MAX_PARALLEL_FETCHES = 4
@@ -586,3 +591,48 @@ def retrieve(query, limit=MAX_RETRIEVAL_RESULTS):
         }
         for score, chunk in matches[:limit]
     ]
+
+def retrieve_component_candidates(component_type, budget, limit=3):
+    """Return affordable CPU or GPU benchmark evidence with source metadata."""
+    if component_type not in ("cpu", "gpu"):
+        raise ValueError(
+            "Structured price retrieval currently supports CPU and GPU."
+        )
+
+    records = []
+
+    chunks = (
+        DocumentChunk.objects
+        .select_related("source")
+        .filter(source__enabled=True)
+        .order_by("pk")
+    )
+
+    for chunk in chunks:
+        for record in parse_component_rows(chunk.content, component_type):
+            record["chunk"] = {
+                "chunk_id": chunk.pk,
+                "source_id": chunk.source_id,
+                "content": record["row"],
+                "source_title": chunk.source.title,
+                "source_type": chunk.source.source_type,
+                "source_reference": chunk.source.location,
+                "source_url": chunk.citation_url or (
+                    chunk.source.location
+                    if chunk.source.source_type == "web"
+                    else None
+                ),
+                "source_link": source_link(chunk.source),
+                "score": float(record["score"]),
+            }
+            records.append(record)
+
+    limit = max(1, min(int(limit), 20))
+    selected = select_component_candidates(records, budget, limit)
+
+    return [record["chunk"] for record in selected]
+
+
+def retrieve_gpu_candidates(budget, limit=3):
+    """Keep existing GPU-specific callers working."""
+    return retrieve_component_candidates("gpu", budget, limit)

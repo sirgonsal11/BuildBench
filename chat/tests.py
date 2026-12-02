@@ -1662,7 +1662,7 @@ class QueryRouterTests(TestCase):
     def test_shipped_categories_file_is_valid_and_has_no_default(self):
         from .services import load_categories
         categories = load_categories()
-        self.assertEqual(set(categories), {'FACTUAL', 'EXPLANATION', 'CREATIVE'})
+        self.assertEqual(set(categories), {'FACTUAL', 'EXPLANATION', 'CREATIVE', 'RECOMMENDATION'})
         self.assertNotIn('DEFAULT', categories)
         for info in categories.values():
             self.assertTrue(info['description'] and info['system_prompt'])

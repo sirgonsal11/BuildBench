@@ -8,7 +8,7 @@ from django.http import FileResponse, Http404, HttpResponseRedirect, JsonRespons
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from . import knowledge_base
+from . import knowledge_base, recommendations
 from .models import KnowledgeSource
 from .services import GeminiError, generate_reply, route_query
 
@@ -92,7 +92,31 @@ def send_message(request):
     # prompt) and rewrites the search query, so only related earlier keywords
     # reach retrieval.
     category, query_type, search_query = route_query(message, history)
-    chunks = knowledge_base.retrieve(search_query, limit=RETRIEVAL_LIMIT)
+
+    component_request = recommendations.resolve_component_request(
+        message,
+        history,
+        query_type=query_type,
+    )
+
+    use_budget_retrieval = (
+        category == "RECOMMENDATION"
+        and component_request["component_type"] in ("cpu", "gpu")
+        and component_request["budget_scope"] == "component"
+        and component_request["budget_amount"] is not None
+    )
+
+    if use_budget_retrieval:
+        chunks = knowledge_base.retrieve_component_candidates(
+            component_request["component_type"],
+            budget=component_request["budget_amount"],
+            limit=3,
+        )
+    else:
+        chunks = knowledge_base.retrieve(
+            search_query,
+            limit=RETRIEVAL_LIMIT,
+        )
 
     try:
         result = generate_reply(message, history, chunks, category=category)
