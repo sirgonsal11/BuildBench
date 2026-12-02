@@ -33,11 +33,33 @@ BENCHMARK_FIELDS = {
         "names": ("CPU Name",),
         "scores": ("CPU Mark (higher is better)",),
     },
+        "storage": {
+        "names": ("Drive Name",),
+        "scores": ("Disk Rating (higher is better)",),
+    },
 }
 
+def storage_capacity_gb(name):
+    """Read an explicit advertised capacity from a drive's name."""
+    matches = re.findall(
+        r"(?<![\w.])(\d+(?:\.\d+)?)\s*(TB|GB)\b",
+        name.upper(),
+    )
+
+    capacities = {
+        Decimal(value) * (1000 if unit == "TB" else 1)
+        for value, unit in matches
+    }
+
+    # Don't guess when the name has no capacity or conflicting capacities.
+    if len(capacities) != 1:
+        return None
+
+    capacity = capacities.pop()
+    return capacity if capacity > 0 else None
 
 def parse_component_rows(content, component_type):
-    """Extract priced CPU or GPU records from stored benchmark text."""
+    """Extract priced CPU, GPU, or storage benchmark records."""
     schema = BENCHMARK_FIELDS.get(component_type)
     if schema is None:
         return []
@@ -81,11 +103,16 @@ def parse_component_rows(content, component_type):
         if price <= 0 or score <= 0:
             continue
 
+        specifications = {}
+        if component_type == "storage" and fields.get("Size"):
+            specifications["reported_size"] = fields["Size"]
+
         records.append({
             "component_type": component_type,
             "name": name,
             "price": price,
             "score": score,
+            "specifications": specifications,
             "row": line.strip(),
         })
 
