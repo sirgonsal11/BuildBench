@@ -599,3 +599,279 @@ kbd {
   .admin-actions { align-items: stretch; flex-direction: column; }
   .admin-actions .btn { width: 100%; }
 }
+
+/* Build form (assembly guide input) */
+
+.build-shell .admin-card { margin-bottom: 16px; }
+.resume-notice a { color: var(--accent); font-weight: 500; }
+
+.choice-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 24px;
+  margin-top: 20px;
+}
+
+.choice-field { min-width: 0; margin: 0; padding: 0; border: 0; }
+.choice-field legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+.segmented { display: flex; flex-wrap: wrap; gap: 6px; }
+.segmented label { position: relative; }
+.segmented input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented span {
+  display: inline-block;
+  padding: 7px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  font-size: 13px;
+  cursor: pointer;
+  transition: border-color 120ms, background-color 120ms;
+}
+.segmented label:hover span { border-color: var(--ink-3); }
+.segmented input:checked + span {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.segmented input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.name-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 24px;
+  margin-top: 16px;
+}
+.name-field { display: grid; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.name-field input {
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.name-field input:focus { outline: none; border-color: var(--accent); }
+.name-field input::placeholder { color: var(--ink-3); }
+
+.build-submit { display: flex; justify-content: flex-end; }
+.build-submit .btn { height: 42px; padding: 0 20px; }
+
+/* Assembly guide */
+
+.guide-shell {
+  display: grid;
+  grid-template-rows: auto auto 1fr;
+  height: 100dvh;
+}
+
+.guide-topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 56px;
+  padding: 0 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.guide-topbar .brand { padding: 0; color: inherit; text-decoration: none; }
+.guide-topbar .brand-mark { box-shadow: inset 0 0 0 2px var(--surface), inset 0 0 0 7px var(--accent); }
+.guide-progress-text { margin: 0 auto 0 8px; font: 12px var(--font-mono); color: var(--ink-3); }
+
+.guide-progress { height: 3px; background: var(--line); }
+.guide-progress span {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  transition: width 300ms ease;
+}
+
+.guide-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 400px;
+  min-height: 0;
+}
+
+.guide-stage {
+  position: relative;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse at 50% 35%, var(--surface), var(--bg) 70%);
+}
+.guide-stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; touch-action: none; }
+.guide-stage canvas:active { cursor: grabbing; }
+
+.scene-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 4px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font: 500 12px var(--font-mono);
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 2px 10px rgb(0 0 0 / 0.08);
+}
+
+.scene-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: 24px;
+  color: var(--ink-3);
+  text-align: center;
+}
+
+.scene-controls {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  visibility: hidden;
+}
+.guide-stage[data-ready] .scene-controls { visibility: visible; }
+.scene-controls .icon-btn { background: var(--surface); cursor: pointer; color: var(--ink-2); }
+.scene-controls .icon-btn:hover { border-color: var(--ink-3); color: var(--ink); }
+.scene-hint { margin-left: 6px; font-size: 12px; color: var(--ink-3); }
+#play .icon-play { display: none; }
+#play.is-paused .icon-play { display: block; }
+#play.is-paused .icon-pause { display: none; }
+
+.guide-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px;
+  border-left: 1px solid var(--line);
+  background: var(--surface);
+  overflow-y: auto;
+}
+
+.guide-issues p {
+  margin: 0 0 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.step-card h1 { margin: 6px 0 6px; font-size: 24px; line-height: 1.25; letter-spacing: -0.01em; }
+.step-summary { margin: 0 0 14px; color: var(--ink-2); }
+
+.step-instructions { margin: 0 0 14px; padding: 0; list-style: none; counter-reset: step; }
+.step-instructions li {
+  position: relative;
+  padding: 8px 0 8px 34px;
+  border-top: 1px solid var(--line);
+  counter-increment: step;
+}
+.step-instructions li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  top: 9px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: 500 12px var(--font-mono);
+}
+
+.step-warning {
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-left: 3px solid var(--danger);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: var(--bg);
+  font-size: 14px;
+}
+.step-warning strong {
+  display: block;
+  margin-bottom: 2px;
+  font: 500 11px var(--font-mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--danger);
+}
+
+.step-tip { margin: 0 0 14px; font-size: 14px; color: var(--ink-2); }
+
+.step-done {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.step-done input { width: 16px; height: 16px; accent-color: var(--accent); }
+.step-ask { font-size: 13px; color: var(--accent); }
+
+.step-nav { display: grid; grid-template-columns: 1fr 2fr; gap: 8px; }
+.step-keys { margin: -6px 0 0; font-size: 12px; color: var(--ink-3); }
+
+.step-overview { border-top: 1px solid var(--line); padding-top: 12px; }
+.step-overview summary { cursor: pointer; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.step-list { margin: 10px 0 0; padding: 0; list-style: none; }
+.step-link {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: var(--radius);
+  background: none;
+  font-size: 13px;
+  text-align: left;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.step-link:hover { background: var(--bg); }
+.step-link[aria-current="step"] { background: var(--accent-soft); color: var(--ink); font-weight: 500; }
+.step-link-index { font: 11px var(--font-mono); color: var(--ink-3); }
+.step-link.is-done .step-link-index { color: var(--accent); }
+.step-link.is-done .step-link-index::after { content: " ✓"; }
+
+.build-summary { margin: 10px 0 0; display: grid; gap: 6px; font-size: 13px; }
+.build-summary div { display: flex; justify-content: space-between; gap: 12px; }
+.build-summary dt { color: var(--ink-3); }
+.build-summary dd { margin: 0; text-align: right; }
+
+@media (max-width: 860px) {
+  .choice-grid, .name-grid { grid-template-columns: 1fr; }
+  .guide-shell { height: auto; min-height: 100dvh; }
+  .guide-topbar { padding: 0 16px; gap: 12px; }
+  .guide-progress-text { display: none; }
+  .guide-topbar .admin-nav { margin-left: auto; }
+  .guide-layout { grid-template-columns: 1fr; }
+  .guide-stage { height: 52vh; min-height: 300px; position: sticky; top: 0; z-index: 1; border-bottom: 1px solid var(--line); }
+  .guide-panel { border-left: 0; padding: 20px 16px 32px; overflow: visible; }
+  .scene-hint, .step-keys { display: none; }
+}
+
+@media (max-width: 520px) {
+  .build-submit .btn { width: 100%; }
+}
+.scene-fallback[hidden], .scene-label[hidden] { display: none; }
