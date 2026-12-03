@@ -380,5 +380,14 @@
     }
   });
 
+  // A link like /?q=... (from the assembly guide) pre-fills the composer.
+  const prefill = new URLSearchParams(location.search).get('q');
+  if (prefill) {
+    input.value = prefill.slice(0, 2000);
+    resizeInput();
+    input.focus();
+    window.history.replaceState(null, '', location.pathname);
+  }
+
   updateSendState();
 })();

@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}My build · Buildbench{% endblock %}
+
+{% block body %}
+<main class="admin-shell build-shell">
+  <header class="admin-header">
+    <div>
+      <p class="eyebrow">Assembly guide</p>
+      <h1>What did you buy?</h1>
+      <p class="admin-intro">Pick the parts in your build. You get a step-by-step guide with 3D animations made for these exact parts.</p>
+    </div>
+    <nav class="admin-nav" aria-label="Navigation">
+      <a href="{% url 'chat:index' %}">Back to chat</a>
+    </nav>
+  </header>
+
+  <p class="notice resume-notice" id="resume" hidden>
+    You have a saved build. <a id="resume-link" href="{% url 'chat:assembly_guide' %}">Continue your guide</a>
+  </p>
+
+  <form class="build-form" id="build-form" action="{% url 'chat:assembly_guide' %}" method="get" data-prefilled="{{ prefilled|yesno:'1,0' }}">
+    <section class="admin-card">
+      <div class="card-heading">
+        <div>
+          <p class="eyebrow">Step 1</p>
+          <h2>Your parts</h2>
+        </div>
+      </div>
+      <div class="choice-grid">
+        {% for field in fields %}
+        <fieldset class="choice-field">
+          <legend>{{ field.label }}</legend>
+          <div class="segmented">
+            {% for option in field.options %}
+            <label>
+              <input type="radio" name="{{ field.key }}" value="{{ option.value }}"{% if option.checked %} checked{% endif %}>
+              <span>{{ option.label }}</span>
+            </label>
+            {% endfor %}
+          </div>
+        </fieldset>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="admin-card">
+      <div class="card-heading">
+        <div>
+          <p class="eyebrow">Step 2 · optional</p>
+          <h2>Model names</h2>
+        </div>
+      </div>
+      <p class="admin-intro">Shown in the guide next to each part, so the steps read like your build.</p>
+      <div class="name-grid">
+        {% for name in names %}
+        <label class="name-field">
+          <span>{{ name.label }}</span>
+          <input type="text" name="{{ name.key }}" value="{{ name.value }}" placeholder="{{ name.placeholder }}" maxlength="80" autocomplete="off">
+        </label>
+        {% endfor %}
+      </div>
+    </section>
+
+    <div class="build-submit">
+      <button type="submit" class="btn btn-primary">Start assembly guide</button>
+    </div>
+  </form>
+</main>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(() => {
+  const KEY = 'buildbench.build';
+  const form = document.getElementById('build-form');
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { saved = null; }
+
+  if (saved && form.dataset.prefilled === '0') {
+    for (const [name, value] of Object.entries(saved)) {
+      const radio = form.querySelector(`input[type=radio][name="${CSS.escape(name)}"][value="${CSS.escape(value)}"]`);
+      if (radio) radio.checked = true;
+      const text = form.querySelector(`input[type=text][name="${CSS.escape(name)}"]`);
+      if (text) text.value = value;
+    }
+    const params = new URLSearchParams(Object.entries(saved).filter(([, v]) => v));
+    document.getElementById('resume-link').href = form.action + '?' + params.toString();
+    document.getElementById('resume').hidden = false;
+  }
+
+  form.addEventListener('submit', () => {
+    const data = {};
+    for (const [name, value] of new FormData(form)) data[name] = value.trim();
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* storage unavailable */ }
+    // Drop empty name fields so the guide URL stays short.
+    for (const input of form.querySelectorAll('input[type=text]')) input.disabled = !input.value.trim();
+  });
+  window.addEventListener('pageshow', () => {
+    for (const input of form.querySelectorAll('input[type=text]')) input.disabled = false;
+  });
+})();
+</script>
+{% endblock %}

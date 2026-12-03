@@ -1590,6 +1590,99 @@ class EvaluateChatCommandTests(TestCase):
         self.assertEqual(len(generate_reply.call_args.args[0]), MAX_MESSAGE_LENGTH)
 
 
+from . import assembly
+
+
+class AssemblyGuideTests(TestCase):
+    def ids(self, **params):
+        return [s['id'] for s in assembly.generate_steps(assembly.normalize_build(params))]
+
+    def test_default_build_steps_in_order(self):
+        self.assertEqual(
+            self.ids(),
+            ['prep', 'cpu', 'm2', 'ram', 'cooler', 'standoffs', 'psu', 'board', 'gpu', 'cables', 'boot'],
+        )
+
+    def test_aio_mounts_radiator_before_board_and_pump_after(self):
+        ids = self.ids(cooler='aio')
+        self.assertNotIn('cooler', ids)
+        self.assertLess(ids.index('radiator'), ids.index('board'))
+        self.assertLess(ids.index('board'), ids.index('pump'))
+
+    def test_pump_step_has_no_air_cooler_instructions(self):
+        steps = assembly.generate_steps(assembly.normalize_build({'cooler': 'aio'}))
+        pump = next(s for s in steps if s['id'] == 'pump')
+        text = ' '.join(pump['instructions'] + [pump['tip']]).lower()
+        self.assertNotIn('heatsink', text)
+        self.assertNotIn('clip the fan', text)
+        self.assertNotIn('raise the fan', text)
+        self.assertIn('aio_pump', text)
+
+    def test_storage_and_gpu_choices_add_or_remove_steps(self):
+        ids = self.ids(storage='sata', gpu='none')
+        self.assertIn('sata', ids)
+        self.assertNotIn('m2', ids)
+        self.assertNotIn('gpu', ids)
+        self.assertTrue({'m2', 'sata'} <= set(self.ids(storage='both')))
+
+    def test_air_and_stock_coolers_go_on_before_the_board(self):
+        for cooler in ('air', 'stock'):
+            ids = self.ids(cooler=cooler, board='itx')
+            self.assertLess(ids.index('cooler'), ids.index('board'))
+
+    def test_socket_changes_cpu_instructions(self):
+        def cpu_text(socket):
+            step = assembly.generate_steps(assembly.normalize_build({'socket': socket}))[1]
+            return ' '.join(step['instructions'] + step['warnings'])
+        self.assertIn('pins on the bottom', cpu_text('am4'))
+        self.assertIn('load plate', cpu_text('lga1700'))
+        self.assertNotIn('load plate', cpu_text('am4'))
+
+    def test_ram_slot_advice_matches_stick_count(self):
+        def ram(**params):
+            steps = assembly.generate_steps(assembly.normalize_build(params))
+            return next(s for s in steps if s['id'] == 'ram')
+        self.assertIn('A2 and B2', ram(ram='2')['summary'])
+        self.assertIn('all four', ram(ram='4')['summary'])
+        self.assertIn('DDR4', ' '.join(ram(socket='am4')['instructions']))
+
+    def test_itx_with_four_sticks_is_flagged_and_capped(self):
+        build = assembly.normalize_build({'board': 'itx', 'ram': '4'})
+        self.assertEqual(assembly.ram_sticks(build), 2)
+        self.assertEqual(len(assembly.compatibility_issues(build)), 1)
+        self.assertEqual(assembly.compatibility_issues(assembly.normalize_build({})), [])
+
+    def test_no_gpu_warns_about_integrated_graphics(self):
+        boot = assembly.generate_steps(assembly.normalize_build({'gpu': 'none'}))[-1]
+        self.assertTrue(any('integrated graphics' in w for w in boot['warnings']))
+
+    def test_normalize_rejects_unknown_values_and_truncates_names(self):
+        build = assembly.normalize_build({'socket': 'lga775', 'ram': '<script>', 'cpu_name': 'x' * 500})
+        self.assertEqual(build['socket'], 'am5')
+        self.assertEqual(build['ram'], '2')
+        self.assertEqual(len(build['cpu_name']), assembly.NAME_MAX_LENGTH)
+
+    def test_part_names_appear_in_steps(self):
+        steps = assembly.generate_steps(assembly.normalize_build({'cpu_name': 'Ryzen 7 7800X3D'}))
+        self.assertIn('Ryzen 7 7800X3D', steps[1]['summary'])
+
+    def test_build_form_page_prefills_from_query(self):
+        response = self.client.get(reverse('chat:build_form'), {'cooler': 'aio', 'gpu_name': 'RTX 5070'})
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'value="aio" checked')
+        self.assertContains(response, 'value="RTX 5070"')
+
+    def test_guide_page_renders_steps_and_escapes_names(self):
+        response = self.client.get(
+            reverse('chat:assembly_guide'),
+            {'board': 'itx', 'ram': '4', 'cpu_name': '</script><b>x'},
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'id="guide-data"')
+        self.assertContains(response, 'Mini-ITX boards have only two RAM slots')
+        self.assertNotContains(response, '</script><b>x')
+
+
 class TfidfRetrievalTests(TestCase):
     def setUp(self):
         self.source = KnowledgeSource.objects.create(
