@@ -33,7 +33,7 @@ BENCHMARK_FIELDS = {
         "names": ("CPU Name",),
         "scores": ("CPU Mark (higher is better)",),
     },
-        "storage": {
+    "storage": {
         "names": ("Drive Name",),
         "scores": ("Disk Rating (higher is better)",),
     },
@@ -104,8 +104,13 @@ def parse_component_rows(content, component_type):
             continue
 
         specifications = {}
-        if component_type == "storage" and fields.get("Size"):
-            specifications["reported_size"] = fields["Size"]
+        if component_type == "storage":
+            specifications["reported_size"] = fields.get("Size")
+            specifications["capacity_gb"] = storage_capacity_gb(name)
+            specifications["drive_type"] = (
+                "ssd" if re.search(r"\bSSD\b", name, re.IGNORECASE)
+                else None
+            )
 
         records.append({
             "component_type": component_type,
@@ -196,120 +201,180 @@ COMPONENT_ALIASES = {
 }
 
 
-def extract_component_request(message):
-    """Extract an explicit component and dollar budget from one message.
-
-    Ambiguous budgets stay unassigned. Conversation follow-ups will
-    need a separate step to combine this with earlier requirements.
-    """
-    text = message.casefold()
-
-    # Avoid treating "CPU cooler" as a request for both CPU and cooler.
-    component_text = text.replace("cpu cooler", "cooler")
-
-    matches = []
-    for component_type, aliases in COMPONENT_ALIASES.items():
-        if any(
-            re.search(rf"\b{re.escape(alias)}\b", component_text)
-            for alias in aliases
-        ):
-            matches.append(component_type)
-
-    component_type = matches[0] if len(matches) == 1 else None
-
-    amounts = re.findall(
-        r"\$\s*(\d+(?:,\d{3})*(?:\.\d{1,2})?)(?!\d|\.\d)",
-        text,
+# These helpers are deliberately conservative: an unclear target or amount
+# stays unknown rather than silently becoming a budget filter.
+_COMPONENT_PATTERN = '|'.join(
+    re.escape(alias)
+    for alias in sorted(
+        {alias for aliases in COMPONENT_ALIASES.values() for alias in aliases},
+        key=len, reverse=True,
     )
+)
+_ALIAS_TO_COMPONENT = {
+    alias: component for component, aliases in COMPONENT_ALIASES.items()
+    for alias in aliases
+}
+_MONEY = re.compile(
+    r'\$\s*(?P<dollar>[+-]?\d[\d,]*(?:\.\d+)?(?:\s*k\b)?)'
+    r'|(?P<usd>[+-]?\d[\d,]*(?:\.\d+)?(?:\s*k\b)?)\s*(?:usd|dollars?)\b',
+    re.IGNORECASE,
+)
+_NUMBER = re.compile(r'\d+(?:\.\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?')
+_BUILD_SCOPE = re.compile(
+    r'\b(?:whole|entire|total|full)\s+(?:pc|build|computer|system)\b'
+    r'|\b(?:pc|build|computer|system)\s+budget\b'
+)
+_OWNED = re.compile(r'\b(?:i (?:already )?(?:have|own)|already have|currently (?:have|use)|my current)\b')
+_REQUEST = re.compile(
+    r'\b(?:recommend|choose|buy|buying|need|want|suggest|looking for|which|what|upgrade|instead)\b'
+)
 
-    amount = None
-    if len(amounts) == 1:
-        amount = Decimal(amounts[0].replace(",", ""))
-        if amount <= 0:
-            amount = None
 
-    scope = None
+def _empty_request():
+    return {'component_type': None, 'budget_amount': None, 'budget_scope': None}
 
-    if amount is not None:
-        whole_build = re.search(
-            r"\b(?:whole|entire|total|full)\s+(?:pc|build|computer|system)\b",
-            text,
-        )
 
-        if whole_build:
-            scope = "build"
-        elif component_type:
-            aliases = COMPONENT_ALIASES[component_type]
-            names = "|".join(re.escape(alias) for alias in aliases)
-
-            explicit_component_budget = re.search(
-                rf"\b(?:{names})\s+(?:alone|only|budget)\b",
-                text,
+def _request_details(message):
+    text = message.casefold().replace('cpu cooler', 'cooler')
+    mentions, preferred = set(), set()
+    component_scope = False
+    multi_target = False
+    for clause in re.split(r'[!?;]|\.(?=\s|$)', text):
+        found = list(re.finditer(rf'\b({_COMPONENT_PATTERN})\b', clause))
+        for i, match in enumerate(found):
+            component = _ALIAS_TO_COMPONENT[match.group(1)]
+            prefix, suffix = clause[:match.start()], clause[match.end():]
+            explicit = re.match(r'\s+(?:budget|alone|only)\b', suffix)
+            owned = list(_OWNED.finditer(prefix))
+            # A later purchase request in the same clause can override ownership.
+            if owned and not explicit:
+                ownership_text = prefix[owned[-1].end():]
+                if not _REQUEST.search(ownership_text) and not _MONEY.search(ownership_text):
+                    continue
+            mentions.add(component)
+            requested = _REQUEST.search(prefix) and not any(
+                _ALIAS_TO_COMPONENT[m.group(1)] != component for m in found[:i]
             )
+            if explicit or requested:
+                preferred.add(component)
+            if explicit:
+                component_scope = True
+            if i + 1 < len(found):
+                between = clause[match.end():found[i + 1].start()]
+                if re.fullmatch(r'\s*(?:and|or|/|&)\s*(?:a\s+)?', between):
+                    multi_target = True
 
-            if explicit_component_budget:
-                scope = "component"
+    targets = preferred or mentions
+    component = next(iter(targets)) if len(targets) == 1 and not multi_target else None
+    scope = 'build' if _BUILD_SCOPE.search(text) else None
+    if component and scope is None:
+        names = '|'.join(re.escape(a) for a in COMPONENT_ALIASES[component])
+        if component_scope or re.search(
+            rf'\b(?:{names})\b\s*(?:for\s+)?(?:under|below|up to|at most|less than)\b'
+            rf'|\b(?:{names})\b\s+for\s+\$\s*\d'
+            rf'|\b(?:for|on)\s+(?:(?:just|only)\s+)?(?:the\s+|a\s+)?(?:{names})\b'
+            rf'|\b(?:just|only)\s+(?:the\s+|a\s+)?(?:{names})\b', text
+        ):
+            scope = 'component'
+
+    money = list(_MONEY.finditer(text))
+    money_mentioned = bool(money or re.search(r'[$€£]|\b(?:usd|dollars?|euros?|gbp)\b', text))
+    amount = None
+    if len(money) == 1 and not re.search(r'[€£]|\b(?:eur|euros?|gbp)\b', text):
+        match = money[0]
+        raw = (match.group('dollar') or match.group('usd')).strip()
+        multiplier = Decimal(1000) if raw.endswith('k') else Decimal(1)
+        number = raw[:-1].strip() if raw.endswith('k') else raw
+        # Reject partial tokens, malformed grouping, negative amounts and ranges.
+        tail = text[match.end():]
+        invalid_tail = re.match(r'\w|,\d|\.\d|\s*(?:-|–|to)\s*\$?\d', tail)
+        negative_prefix = match.start() > 0 and text[match.start() - 1] == '-'
+        if _NUMBER.fullmatch(number) and not invalid_tail and not negative_prefix:
+            amount = Decimal(number.replace(',', '')) * multiplier
+            if amount <= 0:
+                amount = None
 
     return {
-        "component_type": component_type,
-        "budget_amount": amount,
-        "budget_scope": scope,
+        'component_type': component,
+        'budget_amount': amount,
+        'budget_scope': scope,
+        '_money_mentioned': money_mentioned,
+        '_ambiguous_target': multi_target or len(targets) > 1,
+        '_reset': bool(re.search(r'\b(?:start over|new topic|forget (?:that|the previous))\b', text)),
     }
 
-def resolve_component_request(message, history=(), query_type="NEW"):
-    """Resolve a related follow-up using earlier user-supplied details."""
-    current = extract_component_request(message)
 
-    # US8 determines whether the message relates to earlier turns.
-    if query_type not in ("FOLLOW_UP", "HYBRID"):
-        return current
+def extract_component_request(message):
+    """Extract one requested component and an explicit USD budget.
 
-    previous = None
+    Supports dollar/ USD notation and k suffixes. Ranges, multiple amounts,
+    unsupported currencies and ambiguous component choices remain unknown.
+    """
+    details = _request_details(message)
+    return {key: details[key] for key in _empty_request()}
 
-    for turn in reversed(history):
-        if turn.get("role") != "user":
+
+def _merge_request(state, message):
+    details = _request_details(message)
+    component = details['component_type']
+    if details['_reset'] or details['_ambiguous_target']:
+        state = _empty_request()
+    if component and component != state['component_type']:
+        state = _empty_request()
+    else:
+        state = dict(state)
+    if component:
+        state['component_type'] = component
+    if details['_money_mentioned']:
+        # An unclear replacement budget must not leave the old filter active.
+        state['budget_amount'] = details['budget_amount']
+    if details['budget_scope']:
+        state['budget_scope'] = details['budget_scope']
+    elif state['component_type'] and re.search(
+        r'\b(?:just|only)\s+(?:that|this|the)\s+(?:part|component)\b',
+        message.casefold(),
+    ):
+        state['budget_scope'] = 'component'
+    return state
+
+
+def resolve_component_request(message, history=(), query_type='NEW'):
+    """Replay user-supplied requirements for a related recommendation turn.
+
+    Assistant prices never become a user budget. NEW ignores history;
+    changing the requested component clears its previous allowance.
+    No model call or persistent server-side session is required.
+    """
+    if query_type not in ('FOLLOW_UP', 'HYBRID'):
+        return extract_component_request(message)
+    state = _empty_request()
+    for turn in history:
+        if turn.get('role') == 'user' and isinstance(turn.get('content'), str):
+            state = _merge_request(state, turn['content'])
+    return _merge_request(state, message)
+
+
+def filter_storage_records(records, minimum_gb, require_ssd=False):
+    """Keep drives with evidence that they meet the storage requirements."""
+    minimum_gb = Decimal(str(minimum_gb))
+
+    if not minimum_gb.is_finite() or minimum_gb <= 0:
+        raise ValueError("Minimum capacity must be a positive number.")
+
+    matches = []
+
+    for record in records:
+        if record["component_type"] != "storage":
             continue
 
-        parsed = extract_component_request(turn.get("content", ""))
+        specs = record.get("specifications", {})
+        capacity = specs.get("capacity_gb")
 
-        if parsed["component_type"] is not None:
-            previous = parsed
-            break
+        if capacity is None or capacity < minimum_gb:
+            continue
+        if require_ssd and specs.get("drive_type") != "ssd":
+            continue
 
-    if previous is None:
-        return current
+        matches.append(record)
 
-    # Changing components must not reuse the earlier component's budget.
-    if (
-        current["component_type"] is not None
-        and current["component_type"] != previous["component_type"]
-    ):
-        return current
-
-    resolved = dict(current)
-    resolved["component_type"] = (
-        current["component_type"] or previous["component_type"]
-    )
-
-    text = message.casefold()
-
-    # Scope can be supplied without repeating the dollar amount.
-    if re.search(
-        r"\b(?:whole|entire|total|full)\s+(?:pc|build|computer|system)\b",
-        text,
-    ):
-        resolved["budget_scope"] = "build"
-    else:
-        aliases = COMPONENT_ALIASES[resolved["component_type"]]
-        names = "|".join(re.escape(alias) for alias in aliases)
-
-        if re.search(rf"\b(?:{names})\s+(?:alone|only)\b", text):
-            resolved["budget_scope"] = "component"
-
-    if resolved["budget_amount"] is None:
-        resolved["budget_amount"] = previous["budget_amount"]
-
-        if resolved["budget_scope"] is None:
-            resolved["budget_scope"] = previous["budget_scope"]
-
-    return resolved
+    return matches

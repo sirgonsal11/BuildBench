@@ -539,7 +539,7 @@ def _log_retrieval(query, count, started):
     logger.info('retrieval: %.1f ms, %d chunks, query=%r', elapsed_ms, count, query[:80])
 
 
-def retrieve(query, limit=MAX_RETRIEVAL_RESULTS):
+def retrieve(query, limit=MAX_RETRIEVAL_RESULTS, *, source_ids=None):
     """Rank stored chunks against ``query`` by TF-IDF cosine similarity.
 
     Returns at most ``limit`` (max 20) dicts, best first, each with the
@@ -552,7 +552,15 @@ def retrieve(query, limit=MAX_RETRIEVAL_RESULTS):
     if not query:
         return []
 
-    chunks = list(DocumentChunk.objects.select_related('source').order_by('pk'))
+    queryset = DocumentChunk.objects.select_related("source").order_by("pk")
+
+    if source_ids is not None:
+        queryset = queryset.filter(
+            source_id__in=source_ids,
+            source__enabled=True,
+        )
+
+    chunks = list(queryset)
     if not chunks:
         return []
 
@@ -636,3 +644,77 @@ def retrieve_component_candidates(component_type, budget, limit=3):
 def retrieve_gpu_candidates(budget, limit=3):
     """Keep existing GPU-specific callers working."""
     return retrieve_component_candidates("gpu", budget, limit)
+
+def retrieve_recommendation_context(
+    component_type, budget, query, limit=3
+):
+    """Combine priced candidates with relevant reviews and buying guides."""
+    candidates = retrieve_component_candidates(
+        component_type, budget, limit
+    )
+    if not candidates:
+        return []
+
+    sources = list(KnowledgeSource.objects.filter(enabled=True))
+    guide_ids = []
+    model_source_ids = {}
+
+    for source in sources:
+        config = source.configuration or {}
+        if not isinstance(config, dict):
+            continue
+
+        if component_type not in config.get(
+            "recommendation_components", []
+        ):
+            continue
+
+        role = config.get("recommendation_role")
+
+        if role == "buying_guide":
+            guide_ids.append(source.pk)
+
+        elif role in ("review", "specifications"):
+            for name in config.get("recommendation_models", []):
+                model_source_ids.setdefault(
+                    name.casefold(), []
+                ).append(source.pk)
+
+    supporting = []
+    seen = {chunk["chunk_id"] for chunk in candidates}
+
+    def add_one(results):
+        for chunk in results:
+            if chunk["chunk_id"] not in seen:
+                supporting.append(chunk)
+                seen.add(chunk["chunk_id"])
+                break
+
+    for candidate in candidates:
+        records = parse_component_rows(
+            candidate["content"], component_type
+        )
+        if not records:
+            continue
+
+        name = records[0]["name"]
+        source_ids = model_source_ids.get(name.casefold(), [])
+
+        if source_ids:
+            add_one(retrieve(
+                f"{name} {query}",
+                limit=5,
+                source_ids=source_ids,
+            ))
+
+        if len(supporting) >= 2:
+            break
+
+    if len(supporting) < 2 and guide_ids:
+        add_one(retrieve(
+            query,
+            limit=5,
+            source_ids=guide_ids,
+        ))
+
+    return candidates + supporting[:2]

@@ -154,11 +154,12 @@ def send_message(request):
     )
 
     if use_budget_retrieval:
-        chunks = knowledge_base.retrieve_component_candidates(
-            component_request["component_type"],
-            budget=component_request["budget_amount"],
-            limit=3,
-        )
+        chunks = knowledge_base.retrieve_recommendation_context(
+        component_request["component_type"],
+        budget=component_request["budget_amount"],
+        query=search_query,
+        limit=3,
+    )
     else:
         chunks = knowledge_base.retrieve(
             search_query,
