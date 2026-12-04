@@ -154,7 +154,8 @@ class RecommendationContextTests(unittest.TestCase):
         self.retrieve.return_value = [guide]
         self.assertEqual(kb.retrieve_recommendation_context('gpu', None, 'GPU'), [guide])
         self.candidates.assert_not_called()
-        self.retrieve.assert_called_once_with('GPU', limit=5, source_ids=[2])
+        self.assertEqual(self.retrieve.call_count, 2)
+        self.retrieve.assert_called_with('GPU', limit=5, source_ids=[2])
 
     def test_no_affordable_rows_still_returns_guide(self):
         self.sources.objects.filter.return_value = [
@@ -170,10 +171,10 @@ class RecommendationContextTests(unittest.TestCase):
             self.source(4, 'review', ['gpu']),
         ]
         spec, guide = self.chunk(30), self.chunk(20)
-        self.retrieve.side_effect = [[spec], [guide]]
+        self.retrieve.side_effect = [[spec], [guide], [spec, guide]]
         self.assertEqual(kb.retrieve_recommendation_context('ram', 100, 'DDR5'), [spec, guide])
         self.candidates.assert_not_called()
-        self.assertEqual([c.kwargs['source_ids'] for c in self.retrieve.call_args_list], [[3], [2]])
+        self.assertEqual([c.kwargs['source_ids'] for c in self.retrieve.call_args_list], [[3], [2], [2, 3, 4]])
 
     def test_model_reviews_match_shortlist(self):
         self.candidates.return_value = [self.chunk(1,
@@ -192,11 +193,11 @@ class RecommendationContextTests(unittest.TestCase):
         self.sources.objects.filter.return_value = [SimpleNamespace(pk=2, configuration={})]
         kb.retrieve_recommendation_context('case', 100, 'small case')
         self.sources.objects.filter.assert_called_once_with(enabled=True)
-        self.retrieve.assert_called_once_with('small case', limit=3, source_ids=[2])
+        self.retrieve.assert_called_once_with('small case', limit=5, source_ids=[2])
 
     def test_empty_dataset_does_not_trigger_unrestricted_retrieval(self):
         kb.retrieve_recommendation_context(None, None, 'build')
-        self.retrieve.assert_called_once_with('build', limit=3, source_ids=[])
+        self.retrieve.assert_called_once_with('build', limit=5, source_ids=[])
 
     def test_malformed_metadata_is_ignored(self):
         for value in (None, [], 'gpu', {'recommendation_components': 'gpu'},
@@ -210,6 +211,73 @@ class RecommendationContextTests(unittest.TestCase):
         same = self.chunk(10)
         self.retrieve.return_value = [same]
         self.assertEqual(kb.retrieve_recommendation_context('psu', 100, 'quiet'), [same])
+
+    def test_untagged_manual_is_not_hidden_by_buying_guide(self):
+        self.sources.objects.filter.return_value = [
+            self.source(2, 'buying_guide', ['ram']),
+            SimpleNamespace(pk=9, configuration={}),
+        ]
+        guide = self.chunk(20, 'General memory advice')
+        cover = self.chunk(90, 'MSI B550-A PRO User Guide')
+        installation = self.chunk(91, 'Installing DDR4 memory')
+        slots = self.chunk(92, 'DIMM Slots: insert memory into DIMMA2 first')
+        self.retrieve.side_effect = [[guide], [cover, installation, guide, slots]]
+        result = kb.retrieve_recommendation_context(
+            'ram', 100, 'MSI B550-A PRO DDR4 DIMM memory')
+        self.assertEqual(result, [guide, cover, installation, slots])
+        self.retrieve.assert_called_with(
+            'MSI B550-A PRO DDR4 DIMM memory system memory DIMM', limit=5, source_ids=[2, 9])
+
+    def test_document_merge_keeps_unique_ranked_results_within_limit(self):
+        self.sources.objects.filter.return_value = [
+            self.source(2, 'buying_guide', ['ram'])]
+        guide = self.chunk(20)
+        ranked = [self.chunk(n) for n in range(1, 6)]
+        self.retrieve.side_effect = [[guide], ranked]
+        result = kb.retrieve_recommendation_context('ram', 100, 'memory')
+        self.assertEqual(result, [guide, *ranked[:4]])
+
+    def test_tagged_guide_is_retained_when_broad_search_has_no_matches(self):
+        self.sources.objects.filter.return_value = [
+            self.source(2, 'buying_guide', ['ram'])]
+        guide = self.chunk(20)
+        self.retrieve.side_effect = [[guide], []]
+        self.assertEqual(kb.retrieve_recommendation_context('ram', 100, 'memory'), [guide])
+
+    def test_ram_uses_named_manual_before_generic_results(self):
+        self.sources.objects.filter.return_value = [
+            self.source(2, 'buying_guide', ['ram']),
+            SimpleNamespace(pk=9, title='MSI B550-A PRO manual', configuration={}),
+            SimpleNamespace(pk=10, title='MSI B650-A PRO manual', configuration={}),
+        ]
+        guide = self.chunk(20, 'System RAM capacity guidance')
+        memory = self.chunk(91, 'Installing DDR4 memory')
+        slots = self.chunk(92, 'DIMMA2 first')
+        cover = self.chunk(90, 'MSI B550-A PRO User Guide')
+        self.retrieve.side_effect = [[guide], [memory, slots], [cover, guide, memory]]
+        query = 'What RAM should I buy for my MSI B550-A PRO motherboard? My RAM budget is $100, and I mainly play games.'
+        result = kb.retrieve_recommendation_context('ram', 100, query)
+        self.assertEqual(result, [memory, slots, guide, cover])
+        calls = self.retrieve.call_args_list
+        self.assertEqual(calls[1].kwargs['source_ids'], [9])
+        self.assertIn('DIMM', calls[1].args[0])
+        self.assertNotIn('DDR4', calls[1].args[0])
+        self.assertNotIn('B550', calls[1].args[0])
+        self.assertEqual(calls[0].args[0], 'system memory RAM DIMM compatibility capacity speed')
+
+    def test_ram_does_not_select_another_boards_manual(self):
+        self.sources.objects.filter.return_value = [
+            SimpleNamespace(pk=9, title='MSI B550-A PRO manual', configuration={})]
+        kb.retrieve_recommendation_context('ram', 100, 'RAM for ASUS B650')
+        self.retrieve.assert_called_once_with(
+            'RAM for ASUS B650 system memory DIMM', limit=5, source_ids=[9])
+
+    def test_manual_identity_survives_hyphen_punctuation(self):
+        self.sources.objects.filter.return_value = [
+            SimpleNamespace(pk=9, title='MSI B550-A PRO manual', configuration={})]
+        kb.retrieve_recommendation_context('ram', 100, 'RAM for MSI B550 A PRO')
+        self.assertEqual(self.retrieve.call_args_list[0].kwargs['source_ids'], [9])
+        self.assertEqual(self.retrieve.call_args_list[0].kwargs['limit'], 2)
 
 
 class StorageCandidateTests(unittest.TestCase):

@@ -698,6 +698,23 @@ def retrieve_recommendation_context(
         )
 
     sources = list(KnowledgeSource.objects.filter(enabled=True))
+    memory_query = "system memory RAM DIMM compatibility capacity speed"
+    document_query = f"{query} system memory DIMM" if component_type == "ram" else query
+    guide_query = memory_query if component_type == "ram" else query
+    manual_ids = []
+    if component_type == "ram":
+        # A source's full model title must appear in the request. Do not infer
+        # the board's memory generation from its name or from another manual.
+        normalized_query = " ".join(re.findall(r"[a-z0-9]+", query.casefold()))
+        for source in sources:
+            title = getattr(source, "title", "")
+            if not re.search(r"\b(?:manual|user guide)\b", title, re.IGNORECASE):
+                continue
+            model = re.sub(r"\b(?:manual|user guide)\b", "", title, flags=re.IGNORECASE)
+            normalized_model = " ".join(re.findall(r"[a-z0-9]+", model.casefold()))
+            if (re.search(r"\d", normalized_model) and normalized_model
+                    and f" {normalized_model} " in f" {normalized_query} "):
+                manual_ids.append(source.pk)
     guide_ids = []
     detail_ids = []
     model_source_ids = {}
@@ -741,13 +758,35 @@ def retrieve_recommendation_context(
     # Without a shortlist, reviews/specifications can still supply supported
     # options or explain what information is missing. They are not price-filtered.
     if not candidates and detail_ids:
-        add_one(retrieve(query, limit=5, source_ids=detail_ids))
+        add_one(retrieve(document_query, limit=5, source_ids=detail_ids))
     if len(supporting) < 2 and guide_ids:
-        add_one(retrieve(query, limit=5, source_ids=guide_ids))
+        add_one(retrieve(guide_query, limit=5, source_ids=guide_ids))
 
-    # Untagged datasets remain usable. Scope fallback to enabled sources and
-    # only use it when no evidence was found, so unrelated documents do not
-    # displace selected reviews or guides.
-    if not candidates and not supporting:
-        return retrieve(query, limit=limit, source_ids=[s.pk for s in sources])
+    if not candidates:
+        # Component labels are retrieval hints, not an exclusive allowlist.
+        # Search enabled sources even when a tagged guide was found: an
+        # untagged motherboard manual can answer a RAM compatibility question.
+        # Use several chunks so a highly ranked cover page cannot occupy the
+        # sole slot for that manual. Keep broad results ahead of generic advice.
+        document_limit = max(5, min(int(limit), MAX_RETRIEVAL_RESULTS))
+        manual_chunks = (
+            retrieve(memory_query, limit=2, source_ids=manual_ids)
+            if manual_ids else []
+        )
+        ranked = retrieve(
+            document_query, limit=document_limit, source_ids=[s.pk for s in sources]
+        )
+        combined = []
+        included = set()
+        # Keep model-specific evidence and focused guide text ahead of broad
+        # matches, so the generation context limit does not bury them.
+        ordered = ([*manual_chunks, *supporting, *ranked]
+                   if component_type == "ram" else [*ranked, *supporting])
+        for chunk in ordered:
+            if chunk["chunk_id"] not in included:
+                combined.append(chunk)
+                included.add(chunk["chunk_id"])
+            if len(combined) >= document_limit:
+                break
+        return combined
     return candidates + supporting[:2]

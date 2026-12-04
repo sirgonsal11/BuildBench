@@ -215,8 +215,8 @@ _ALIAS_TO_COMPONENT = {
     for alias in aliases
 }
 _MONEY = re.compile(
-    r'\$\s*(?P<dollar>[+-]?\d[\d,]*(?:\.\d+)?(?:\s*k\b)?)'
-    r'|(?P<usd>[+-]?\d[\d,]*(?:\.\d+)?(?:\s*k\b)?)\s*(?:usd|dollars?)\b',
+    r'\$\s*(?P<dollar>[+-]?\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*k\b)?)'
+    r'|(?P<usd>[+-]?\d(?:[\d,]*\d)?(?:\.\d+)?(?:\s*k\b)?)\s*(?:usd|dollars?)\b',
     re.IGNORECASE,
 )
 _NUMBER = re.compile(r'\d+(?:\.\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?')
@@ -295,6 +295,18 @@ def _request_details(message):
             amount = Decimal(number.replace(',', '')) * multiplier
             if amount <= 0:
                 amount = None
+
+    if component and scope is None and amount is not None:
+        named_components = {
+            _ALIAS_TO_COMPONENT[m.group(1)]
+            for m in re.finditer(rf'\b({_COMPONENT_PATTERN})\b', text)
+        }
+        if len(named_components) == 1 and re.match(
+            r'\s+(?:(?:just|only)\s+)?(?:on|for)\s+'
+            r'(?:it|(?:this|that)\s+(?:part|component))\b',
+            text[money[0].end():],
+        ):
+            scope = 'component'
 
     return {
         'component_type': component,
