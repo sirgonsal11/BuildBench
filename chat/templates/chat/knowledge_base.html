@@ -11,6 +11,7 @@
       <p class="admin-intro">Manage the indexed copy used by the chatbot. Dataset sources are maintained separately.</p>
     </div>
     <nav class="admin-nav" aria-label="Administrator navigation">
+      <a href="{% url 'chat:performance_dashboard' %}">System performance</a>
       <a href="{% url 'admin:chat_knowledgesource_changelist' %}">Manage dataset</a>
       <a href="{% url 'chat:index' %}">Back to chat</a>
     </nav>

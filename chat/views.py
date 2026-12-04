@@ -11,6 +11,7 @@ from django.views.decorators.http import require_GET, require_POST
 
 from . import assembly, knowledge_base
 from .models import KnowledgeSource
+from .monitoring import timed_call
 from .services import GeminiError, generate_reply, route_query
 
 MAX_MESSAGE_LENGTH = 2000
@@ -138,11 +139,11 @@ def send_message(request):
     # One lightweight call picks the intent category (which selects the system
     # prompt) and rewrites the search query, so only related earlier keywords
     # reach retrieval.
-    category, query_type, search_query = route_query(message, history)
-    chunks = knowledge_base.retrieve(search_query, limit=RETRIEVAL_LIMIT)
+    category, query_type, search_query = timed_call(request, 'routing', route_query, message, history)
+    chunks = timed_call(request, 'retrieval', knowledge_base.retrieve, search_query, limit=RETRIEVAL_LIMIT)
 
     try:
-        result = generate_reply(message, history, chunks, category=category)
+        result = timed_call(request, 'generation', generate_reply, message, history, chunks, category=category)
     except GeminiError as exc:
         return JsonResponse({'error': str(exc)}, status=exc.status)
     # Shown in the chat UI next to the token count.
