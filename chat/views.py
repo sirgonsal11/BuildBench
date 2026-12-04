@@ -146,20 +146,19 @@ def send_message(request):
         query_type=query_type,
     )
 
-    use_budget_retrieval = (
-        category == "RECOMMENDATION"
-        and component_request["component_type"] in ("cpu", "gpu")
-        and component_request["budget_scope"] == "component"
-        and component_request["budget_amount"] is not None
-    )
-
-    if use_budget_retrieval:
+    if category == "RECOMMENDATION":
+        # A whole-PC or ambiguous budget must not become a component allowance.
+        budget = (
+            component_request["budget_amount"]
+            if component_request["budget_scope"] == "component"
+            else None
+        )
         chunks = knowledge_base.retrieve_recommendation_context(
-        component_request["component_type"],
-        budget=component_request["budget_amount"],
-        query=search_query,
-        limit=3,
-    )
+            component_request["component_type"],
+            budget=budget,
+            query=search_query,
+            limit=3,
+        )
     else:
         chunks = knowledge_base.retrieve(
             search_query,

@@ -30,6 +30,8 @@ from django.core.files.storage import default_storage
 from ingestion import readers
 
 from .recommendations import (
+    BENCHMARK_FIELDS,
+    filter_storage_records,
     parse_component_rows,
     select_component_candidates,
 )
@@ -600,11 +602,18 @@ def retrieve(query, limit=MAX_RETRIEVAL_RESULTS, *, source_ids=None):
         for score, chunk in matches[:limit]
     ]
 
-def retrieve_component_candidates(component_type, budget, limit=3):
-    """Return affordable CPU or GPU benchmark evidence with source metadata."""
-    if component_type not in ("cpu", "gpu"):
+def retrieve_component_candidates(
+    component_type, budget, limit=3, *, minimum_gb=None, require_ssd=False
+):
+    """Return priced CPU, GPU or storage evidence, preserving citations.
+
+    Scores rank candidates only within the requested component category. They
+    do not establish workload suitability or compatibility. Storage constraints
+    are optional and must be explicitly supplied by the caller.
+    """
+    if component_type not in BENCHMARK_FIELDS:
         raise ValueError(
-            "Structured price retrieval currently supports CPU and GPU."
+            "Structured price retrieval supports CPU, GPU and storage."
         )
 
     records = []
@@ -635,6 +644,17 @@ def retrieve_component_candidates(component_type, budget, limit=3):
             }
             records.append(record)
 
+    if component_type == "storage":
+        if minimum_gb is not None:
+            records = filter_storage_records(
+                records, minimum_gb, require_ssd=require_ssd
+            )
+        elif require_ssd:
+            records = [
+                record for record in records
+                if record["specifications"].get("drive_type") == "ssd"
+            ]
+
     limit = max(1, min(int(limit), 20))
     selected = select_component_candidates(records, budget, limit)
 
@@ -645,40 +665,56 @@ def retrieve_gpu_candidates(budget, limit=3):
     """Keep existing GPU-specific callers working."""
     return retrieve_component_candidates("gpu", budget, limit)
 
-def retrieve_recommendation_context(
-    component_type, budget, query, limit=3
-):
-    """Combine priced candidates with relevant reviews and buying guides."""
-    candidates = retrieve_component_candidates(
-        component_type, budget, limit
-    )
-    if not candidates:
+def _recommendation_labels(configuration, key):
+    """Ignore malformed optional source labels instead of breaking chat."""
+    if not isinstance(configuration, dict):
         return []
+    values = configuration.get(key, [])
+    if not isinstance(values, list):
+        return []
+    return [value.strip().casefold() for value in values
+            if isinstance(value, str) and value.strip()]
+
+
+def retrieve_recommendation_context(
+    component_type, budget, query, limit=3, *, minimum_gb=None,
+    require_ssd=False,
+):
+    """Combine optional priced rows with component-relevant source evidence.
+
+    ``budget`` is a confirmed allowance for this component, or None. Never
+    pass a whole-build allowance here as a component budget. Reviews and
+    guides remain available without priced candidates. Other component types
+    use document evidence; this does not imply that their prices, compatibility
+    or workload suitability have been verified.
+    """
+    candidates = []
+    if component_type in BENCHMARK_FIELDS and budget is not None:
+        kwargs = {}
+        if component_type == "storage":
+            kwargs = {"minimum_gb": minimum_gb, "require_ssd": require_ssd}
+        candidates = retrieve_component_candidates(
+            component_type, budget, limit, **kwargs
+        )
 
     sources = list(KnowledgeSource.objects.filter(enabled=True))
     guide_ids = []
+    detail_ids = []
     model_source_ids = {}
-
     for source in sources:
-        config = source.configuration or {}
+        config = source.configuration
+        components = _recommendation_labels(config, "recommendation_components")
+        if component_type and component_type not in components:
+            continue
         if not isinstance(config, dict):
             continue
-
-        if component_type not in config.get(
-            "recommendation_components", []
-        ):
-            continue
-
         role = config.get("recommendation_role")
-
         if role == "buying_guide":
             guide_ids.append(source.pk)
-
         elif role in ("review", "specifications"):
-            for name in config.get("recommendation_models", []):
-                model_source_ids.setdefault(
-                    name.casefold(), []
-                ).append(source.pk)
+            detail_ids.append(source.pk)
+            for name in _recommendation_labels(config, "recommendation_models"):
+                model_source_ids.setdefault(name, []).append(source.pk)
 
     supporting = []
     seen = {chunk["chunk_id"] for chunk in candidates}
@@ -688,33 +724,30 @@ def retrieve_recommendation_context(
             if chunk["chunk_id"] not in seen:
                 supporting.append(chunk)
                 seen.add(chunk["chunk_id"])
-                break
+                return
 
+    # With priced candidates, prefer evidence about those exact models.
     for candidate in candidates:
-        records = parse_component_rows(
-            candidate["content"], component_type
-        )
+        records = parse_component_rows(candidate["content"], component_type)
         if not records:
             continue
-
         name = records[0]["name"]
-        source_ids = model_source_ids.get(name.casefold(), [])
-
-        if source_ids:
-            add_one(retrieve(
-                f"{name} {query}",
-                limit=5,
-                source_ids=source_ids,
-            ))
-
+        ids = model_source_ids.get(name.casefold(), [])
+        if ids:
+            add_one(retrieve(f"{name} {query}", limit=5, source_ids=ids))
         if len(supporting) >= 2:
             break
 
+    # Without a shortlist, reviews/specifications can still supply supported
+    # options or explain what information is missing. They are not price-filtered.
+    if not candidates and detail_ids:
+        add_one(retrieve(query, limit=5, source_ids=detail_ids))
     if len(supporting) < 2 and guide_ids:
-        add_one(retrieve(
-            query,
-            limit=5,
-            source_ids=guide_ids,
-        ))
+        add_one(retrieve(query, limit=5, source_ids=guide_ids))
 
+    # Untagged datasets remain usable. Scope fallback to enabled sources and
+    # only use it when no evidence was found, so unrelated documents do not
+    # displace selected reviews or guides.
+    if not candidates and not supporting:
+        return retrieve(query, limit=limit, source_ids=[s.pk for s in sources])
     return candidates + supporting[:2]
