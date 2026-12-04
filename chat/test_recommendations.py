@@ -1,4 +1,4 @@
-"""Offline tests: python -m unittest chat.test_recommendations"""
+"""Run with: python manage.py test chat.test_recommendations"""
 import unittest
 from decimal import Decimal
 from chat import recommendations as r
@@ -241,13 +241,92 @@ class RecommendationViewTests(unittest.TestCase):
                 views.send_message(SimpleNamespace(method='POST', body=json.dumps({'message': 'question'}).encode()))
                 retrieve.assert_called_once_with(component, budget=Decimal('100'), query='query', limit=3)
 
-    def test_ambiguous_and_build_budgets_are_not_component_allowances(self):
+    def test_ambiguous_and_build_budgets_stop_before_retrieval(self):
         from . import views
         import json
         for scope in (None, 'build'):
-            with self.subTest(scope=scope), patch.object(views, 'route_query', return_value=('RECOMMENDATION', 'NEW', 'query')), patch.object(views.recommendations, 'resolve_component_request', return_value={'component_type': 'gpu', 'budget_scope': scope, 'budget_amount': Decimal('1200')}), patch.object(views.knowledge_base, 'retrieve_recommendation_context', return_value=[]) as retrieve, patch.object(views, 'generate_reply', return_value={'reply': 'ok'}):
-                views.send_message(SimpleNamespace(method='POST', body=json.dumps({'message': 'question'}).encode()))
-                self.assertIsNone(retrieve.call_args.kwargs['budget'])
+            with self.subTest(scope=scope), patch.object(views, 'route_query', return_value=('RECOMMENDATION', 'NEW', 'query')), patch.object(views.recommendations, 'resolve_component_request', return_value={'component_type': 'gpu', 'budget_scope': scope, 'budget_amount': Decimal('1200')}), patch.object(views.knowledge_base, 'retrieve_recommendation_context') as retrieve, patch.object(views, 'generate_reply') as generate:
+                response = views.send_message(SimpleNamespace(method='POST', body=json.dumps({'message': 'question'}).encode()))
+                data = json.loads(response.content)
+                retrieve.assert_not_called()
+                generate.assert_not_called()
+                self.assertEqual(data['sources'], [])
+                self.assertIsNone(data['usage'])
+                self.assertFalse(data['truncated'])
+                self.assertIn('?', data['reply'])
+
+
+class BudgetClarificationTests(unittest.TestCase):
+    def test_natural_whole_pc_budget(self):
+        request = r.extract_component_request(
+            'I have $1,200 to build a gaming PC. What graphics card should I get?')
+        self.assertEqual(request, expected('gpu', 1200, 'build'))
+        reply = r.recommendation_clarification(request)
+        self.assertIn('$1,200 is for the whole PC', reply)
+        self.assertIn('allocate to the graphics card', reply)
+
+    def test_explicit_component_budget_needs_no_clarification(self):
+        request = r.extract_component_request('What is a good GPU for $300?')
+        self.assertIsNone(r.recommendation_clarification(request))
+
+    def test_missing_budget_asks_for_component_allowance(self):
+        self.assertIn('CPU alone', r.recommendation_clarification(expected('cpu')))
+
+    def test_ambiguous_budget_asks_scope(self):
+        self.assertIn('alone, or for the whole PC',
+                      r.recommendation_clarification(expected('gpu', 1200)))
+
+    def test_missing_component_asks_target(self):
+        self.assertIn('Which PC component',
+                      r.recommendation_clarification(expected(None, 1200, 'build')))
+
+    def test_whole_build_followup_remains_a_clarification(self):
+        history = [u('I have $1,200 to build a gaming PC. What graphics card should I get?')]
+        request = r.resolve_component_request(
+            'The $1,200 is for the whole PC. I am aiming for 1440p gaming.',
+            history, query_type='FOLLOW_UP')
+        self.assertEqual(request, expected('gpu', 1200, 'build'))
+        self.assertIn('allocate', r.recommendation_clarification(request))
+
+    def test_short_allowance_answer_after_app_question(self):
+        initial = 'My entire PC budget is $1200. Which GPU should I get?'
+        question = r.recommendation_clarification(r.extract_component_request(initial))
+        request = r.resolve_component_request('$400', [u(initial), a(question)], 'FOLLOW_UP')
+        self.assertEqual(request, expected('gpu', 400, 'component'))
+        self.assertIsNone(r.recommendation_clarification(request))
+
+    def test_new_total_is_not_mistaken_for_allowance(self):
+        initial = 'My entire PC budget is $1200. Which GPU should I get?'
+        question = r.recommendation_clarification(r.extract_component_request(initial))
+        request = r.resolve_component_request('My entire PC budget is now $1400.', [u(initial), a(question)], 'FOLLOW_UP')
+        self.assertEqual(request, expected('gpu', 1400, 'build'))
+
+    def test_component_change_cannot_inherit_pending_gpu_allowance(self):
+        initial = 'My entire PC budget is $1200. Which GPU should I get?'
+        question = r.recommendation_clarification(r.extract_component_request(initial))
+        request = r.resolve_component_request('Actually, I need a CPU instead.', [u(initial), a(question)], 'FOLLOW_UP')
+        self.assertEqual(request, expected('cpu'))
+        self.assertIn('CPU alone', r.recommendation_clarification(request))
+
+    def test_missing_budget_then_short_answer(self):
+        initial = 'Can you recommend a CPU?'
+        question = r.recommendation_clarification(r.extract_component_request(initial))
+        request = r.resolve_component_request('250 dollars', [u(initial), a(question)], 'FOLLOW_UP')
+        self.assertEqual(request, expected('cpu', 250, 'component'))
+
+    def test_assistant_price_does_not_change_scope(self):
+        request = r.resolve_component_request('$400', [u('My entire PC budget is $1200. Which GPU?'), a('This GPU costs $300.')], 'FOLLOW_UP')
+        self.assertEqual(request, expected('gpu', 400, 'build'))
+
+    def test_view_does_not_generate_models_without_budget(self):
+        from . import views
+        import json
+        with patch.object(views, 'route_query', return_value=('RECOMMENDATION', 'NEW', 'CPU')), patch.object(views.knowledge_base, 'retrieve_recommendation_context') as retrieve, patch.object(views, 'generate_reply') as generate:
+            response = views.send_message(SimpleNamespace(method='POST', body=json.dumps({'message': 'Can you recommend a CPU?'}).encode()))
+            self.assertIn('CPU alone', json.loads(response.content)['reply'])
+            retrieve.assert_not_called()
+            generate.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

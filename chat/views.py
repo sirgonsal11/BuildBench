@@ -147,6 +147,16 @@ def send_message(request):
     )
 
     if category == "RECOMMENDATION":
+        clarification = recommendations.recommendation_clarification(component_request)
+        if clarification:
+            return JsonResponse({
+                'reply': clarification,
+                'sources': [],
+                'usage': None,
+                'truncated': False,
+                'category': category,
+                'query_type': query_type,
+            })
         # A whole-PC or ambiguous budget must not become a component allowance.
         budget = (
             component_request["budget_amount"]

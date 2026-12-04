@@ -223,6 +223,8 @@ _NUMBER = re.compile(r'\d+(?:\.\d{1,2})?|\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?')
 _BUILD_SCOPE = re.compile(
     r'\b(?:whole|entire|total|full)\s+(?:pc|build|computer|system)\b'
     r'|\b(?:pc|build|computer|system)\s+budget\b'
+    r'|\$\s*\d[\d,.]*(?:\s*k)?\s+to\s+(?:build|buy)\s+'
+    r'(?:(?:a|my|the)\s+)?(?:(?:gaming|new|desktop)\s+)*(?:pc|computer|system)\b'
 )
 _OWNED = re.compile(r'\b(?:i (?:already )?(?:have|own)|already have|currently (?:have|use)|my current)\b')
 _REQUEST = re.compile(
@@ -348,10 +350,66 @@ def resolve_component_request(message, history=(), query_type='NEW'):
     if query_type not in ('FOLLOW_UP', 'HYBRID'):
         return extract_component_request(message)
     state = _empty_request()
-    for turn in history:
-        if turn.get('role') == 'user' and isinstance(turn.get('content'), str):
-            state = _merge_request(state, turn['content'])
-    return _merge_request(state, message)
+    pending_allowance = False
+    for turn in [*history, {'role': 'user', 'content': message}]:
+        content = turn.get('content')
+        if not isinstance(content, str):
+            continue
+        if turn.get('role') == 'assistant':
+            # Only our exact clarification can establish what a short budget
+            # answer means. Prices mentioned by the model remain irrelevant.
+            pending_allowance = (
+                state['component_type'] is not None
+                and (state['budget_scope'] == 'build'
+                     or state['budget_amount'] is None)
+                and content == recommendation_clarification(state)
+            )
+        elif turn.get('role') == 'user':
+            details = _request_details(content)
+            updated = _merge_request(state, content)
+            if (pending_allowance
+                    and updated['component_type'] == state['component_type']
+                    and details['budget_amount'] is not None
+                    and details['budget_scope'] is None
+                    and not details['_reset']
+                    and not details['_ambiguous_target']):
+                updated['budget_scope'] = 'component'
+            state = updated
+            pending_allowance = False
+    return state
+
+
+_COMPONENT_LABELS = {
+    'cpu': 'CPU', 'gpu': 'graphics card', 'ram': 'RAM', 'storage': 'storage',
+    'motherboard': 'motherboard', 'psu': 'power supply', 'case': 'case',
+    'cooler': 'CPU cooler',
+}
+
+
+def recommendation_clarification(request):
+    """Return a budget question, or None when component retrieval can proceed.
+
+    These are application-authored questions, not dataset claims. They require
+    no citations and no answer-generation call. The router still determines
+    whether the current turn is a recommendation request.
+    """
+    component = _COMPONENT_LABELS.get(request.get('component_type'))
+    amount = request.get('budget_amount')
+    scope = request.get('budget_scope')
+    if component is None:
+        return ('Which PC component would you like help choosing, and what is '
+                'your budget for that component?')
+    if scope == 'build':
+        total = f"${amount:,.2f}".removesuffix('.00') if amount is not None else None
+        opening = (f"Understood—{total} is for the whole PC. " if total else
+                   "Understood—that budget covers the whole PC. ")
+        return opening + f"How much of it would you like to allocate to the {component}?"
+    if amount is None:
+        return f"What is your budget in USD for the {component} alone?"
+    if scope != 'component':
+        budget = f"${amount:,.2f}".removesuffix('.00')
+        return f"Is the {budget} budget for the {component} alone, or for the whole PC?"
+    return None
 
 
 def filter_storage_records(records, minimum_gb, require_ssd=False):
