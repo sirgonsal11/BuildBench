@@ -16,7 +16,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from . import knowledge_base
-from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource
+from .models import DocumentChunk, KnowledgeBaseState, KnowledgeSource, UsageLog
 from .services import GeminiError, build_context, build_system_prompt, cited_sources, gemini_url
 
 
@@ -132,6 +132,69 @@ class SendMessageTests(TestCase):
 
     def post(self, body):
         return self.client.post(self.url, data=body, content_type='application/json')
+
+    @patch('chat.views.generate_reply')
+    def test_successful_query_is_logged_with_usage_and_route(self, generate_mock):
+        generate_mock.return_value = {
+            'reply': 'A suitable part.',
+            'sources': [{'number': 1, 'title': 'Guide', 'url': 'https://example.com'}],
+            'usage': {'input_tokens': 12, 'output_tokens': 5, 'total_tokens': 17},
+            'truncated': False,
+        }
+
+        response = self.post(json.dumps({'message': '  Which part?  '}))
+
+        self.assertEqual(response.status_code, 200)
+        entry = UsageLog.objects.get()
+        self.assertEqual(entry.question, 'Which part?')
+        self.assertEqual(entry.outcome, UsageLog.Outcome.SUCCESS)
+        self.assertEqual(entry.status_code, 200)
+        self.assertEqual(entry.input_tokens, 12)
+        self.assertEqual(entry.output_tokens, 5)
+        self.assertEqual(entry.citations, [{'number': 1, 'title': 'Guide', 'url': 'https://example.com'}])
+        self.assertEqual(entry.response, 'A suitable part.')
+        self.assertGreaterEqual(entry.response_time_seconds, 0)
+
+    @patch('chat.views.generate_reply')
+    def test_not_covered_reply_is_not_success_or_failure(self, generate_mock):
+        generate_mock.return_value = {
+            'reply': 'The provided dataset does not cover it; I cannot answer from the sources.',
+            'sources': [],
+            'usage': {'input_tokens': 8, 'output_tokens': 12, 'total_tokens': 20},
+            'truncated': False,
+        }
+
+        response = self.post(json.dumps({'message': 'Question outside the dataset'}))
+
+        self.assertEqual(response.status_code, 200)
+        entry = UsageLog.objects.get()
+        self.assertEqual(entry.outcome, UsageLog.Outcome.NOT_COVERED)
+        self.assertEqual(entry.response, generate_mock.return_value['reply'])
+
+    @patch('chat.views.generate_reply', side_effect=GeminiError('Unavailable', status=503))
+    def test_failed_query_is_logged(self, _generate_mock):
+        response = self.post(json.dumps({'message': 'Question that fails'}))
+
+        self.assertEqual(response.status_code, 503)
+        entry = UsageLog.objects.get()
+        self.assertEqual(entry.question, 'Question that fails')
+        self.assertEqual(entry.outcome, UsageLog.Outcome.FAILED)
+        self.assertEqual(entry.status_code, 503)
+        self.assertIsNone(entry.input_tokens)
+        self.assertEqual(entry.citations, [])
+        self.assertEqual(entry.response, 'Unavailable')
+
+    def test_rejected_query_is_not_logged(self):
+        response = self.post(json.dumps({'message': '  '}))
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(UsageLog.objects.count(), 0)
+
+    def test_malformed_json_is_not_logged(self):
+        response = self.post('{')
+
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(UsageLog.objects.count(), 0)
 
     @override_settings(GEMINI_API_KEY='test-key', GEMINI_API_KEYS=['test-key'], GEMINI_MODEL='test-model', GEMINI_MAX_OUTPUT_TOKENS=64)
     @patch('chat.services.urllib.request.urlopen')
@@ -797,6 +860,117 @@ class KnowledgeSourceFileViewTests(TestCase):
             response["Location"],
             "https://bucket.example.com/knowledge_sources/manual.pdf?signature=abc",
         )
+
+
+class UsageLogsTests(TestCase):
+    def setUp(self):
+        user_model = get_user_model()
+        self.staff = user_model.objects.create_user(
+            username='usage-staff', password='password', is_staff=True,
+        )
+        self.superuser = user_model.objects.create_superuser(
+            username='usage-root', email='root@example.com', password='password',
+        )
+
+    def test_sidebar_link_is_only_shown_to_superusers(self):
+        anonymous = self.client.get(reverse('chat:index'))
+        self.assertNotContains(anonymous, 'View usage logs')
+
+        self.client.force_login(self.staff)
+        staff = self.client.get(reverse('chat:index'))
+        self.assertNotContains(staff, 'View usage logs')
+        self.assertContains(staff, 'Manage knowledge base')
+
+        self.client.force_login(self.superuser)
+        superuser = self.client.get(reverse('chat:index'))
+        self.assertContains(superuser, 'Manage knowledge base')
+        self.assertContains(superuser, 'View usage logs')
+        self.assertLess(
+            superuser.content.index(b'Manage knowledge base'),
+            superuser.content.index(b'View usage logs'),
+        )
+
+    def test_usage_page_requires_superuser(self):
+        url = reverse('chat:usage_logs')
+        self.assertEqual(self.client.get(url).status_code, 302)
+
+        self.client.force_login(self.staff)
+        self.assertEqual(self.client.get(url).status_code, 302)
+
+        self.client.force_login(self.superuser)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Usage logs')
+
+    def test_summary_and_newest_first_pagination(self):
+        for index in range(51):
+            UsageLog.objects.create(
+                question=f'Question {index}',
+                response_time_seconds=index / 10,
+                outcome=(UsageLog.Outcome.SUCCESS if index % 2 == 0 else UsageLog.Outcome.FAILED),
+                status_code=200 if index % 2 == 0 else 503,
+                input_tokens=10,
+                output_tokens=5,
+            )
+        UsageLog.objects.create(
+            question='Not covered question',
+            response_time_seconds=0.5,
+            outcome=UsageLog.Outcome.NOT_COVERED,
+            status_code=200,
+            input_tokens=8,
+            output_tokens=12,
+        )
+        self.client.force_login(self.superuser)
+
+        first_page = self.client.get(reverse('chat:usage_logs'))
+        self.assertEqual(first_page.status_code, 200)
+        self.assertEqual(first_page.context['total_queries'], 52)
+        self.assertEqual(first_page.context['successful_queries'], 26)
+        self.assertEqual(first_page.context['failed_queries'], 25)
+        self.assertEqual(first_page.context['not_covered_queries'], 1)
+        self.assertEqual(first_page.context['success_rate'], 26 / 51 * 100)
+        self.assertEqual(first_page.context['total_tokens'], 51 * 15 + 20)
+        self.assertEqual(first_page.context['page_obj'].paginator.per_page, 50)
+        self.assertContains(first_page, 'Not covered question')
+        self.assertContains(first_page, 'Question 49')
+        self.assertNotContains(first_page, 'Question 0')
+
+        second_page = self.client.get(reverse('chat:usage_logs'), {'page': 2})
+        self.assertContains(second_page, 'Question 0')
+        self.assertEqual(len(second_page.context['page_obj'].object_list), 2)
+
+    def test_superuser_can_delete_one_log_or_clear_all(self):
+        first = UsageLog.objects.create(
+            question='Keep me', response_time_seconds=0.1, status_code=200,
+        )
+        second = UsageLog.objects.create(
+            question='Delete me', response_time_seconds=0.2, status_code=500,
+        )
+        self.client.force_login(self.superuser)
+
+        deleted = self.client.post(reverse('chat:usage_log_delete', args=[second.pk]))
+        self.assertEqual(deleted.status_code, 302)
+        self.assertTrue(UsageLog.objects.filter(pk=first.pk).exists())
+        self.assertFalse(UsageLog.objects.filter(pk=second.pk).exists())
+
+        cleared = self.client.post(reverse('chat:usage_logs_clear'))
+        self.assertEqual(cleared.status_code, 302)
+        self.assertEqual(UsageLog.objects.count(), 0)
+
+    def test_staff_cannot_delete_or_clear_usage_logs(self):
+        log = UsageLog.objects.create(
+            question='Protected', response_time_seconds=0.1, status_code=200,
+        )
+        self.client.force_login(self.staff)
+
+        delete_response = self.client.post(
+            reverse('chat:usage_log_delete', args=[log.pk]),
+        )
+        clear_response = self.client.post(reverse('chat:usage_logs_clear'))
+
+        self.assertEqual(delete_response.status_code, 302)
+        self.assertEqual(clear_response.status_code, 302)
+        self.assertTrue(UsageLog.objects.filter(pk=log.pk).exists())
 
 
 class KnowledgeBaseAdminTests(TestCase):

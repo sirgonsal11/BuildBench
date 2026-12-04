@@ -13,6 +13,9 @@ urlpatterns = [
     path('build/', views.build_form, name='build_form'),
     path('build/guide/', views.assembly_guide, name='assembly_guide'),
     path('api/chat/', views.send_message, name='send_message'),
+    path('usage-logs/', views.usage_logs, name='usage_logs'),
+    path('usage-logs/<int:log_id>/delete/', views.usage_log_delete, name='usage_log_delete'),
+    path('usage-logs/clear/', views.usage_logs_clear, name='usage_logs_clear'),
     path(
         'knowledge-base/',
         views.knowledge_base_dashboard,

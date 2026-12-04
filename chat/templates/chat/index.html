@@ -32,6 +32,9 @@
       <a class="admin-link" href="{% url 'chat:knowledge_base_dashboard' %}">Manage knowledge base</a>
       <a class="admin-link" href="{% url 'chat:performance_dashboard' %}">System performance</a>
       {% endif %}
+      {% if request.user.is_superuser %}
+      <a class="admin-link" href="{% url 'chat:usage_logs' %}">View usage logs</a>
+      {% endif %}
       <p>Answers come only from the loaded dataset, and cite the sources used. Double-check compatibility before you buy.</p>
     </footer>
   </aside>
