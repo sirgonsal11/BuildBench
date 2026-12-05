@@ -1,0 +1,5 @@
+{% for row in rows %}<tr>
+  <th scope="row">{{ row.hour|date:"M j, g a T" }}</th>
+  <td>{{ row.request_count }}</td><td>{{ row.failure_count }}</td><td>{{ row.client_error_count }}</td>
+  <td>{% if row.average_ms != None %}{{ row.average_ms|floatformat:0 }} ms{% else %}—{% endif %}</td>
+</tr>{% endfor %}

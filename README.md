@@ -274,6 +274,53 @@ Dataset-coverage replies count as incorrect; service errors are excluded from th
 accuracy denominator. Inline source citations and answer formatting are ignored
 when parsing bare answers. Explanations or unrelated text still fail.
 
+## System performance (User Story 10)
+
+After applying migrations (`python manage.py migrate`), sign in as a staff
+administrator and open `/system-performance/`. Links are available from the
+chat sidebar and the knowledge-base dashboard. The Django Admin home (`/admin/`)
+also includes a **System monitoring**
+link to this page. Consecutive hours with no requests are collapsed by default;
+expand a period to inspect the unchanged hourly details. Use **Refresh** to update the
+snapshot. `GET /api/admin/performance/` returns the same data as JSON and requires
+an active staff session (otherwise HTTP 403).
+
+The dashboard covers a rolling 24-hour window: request count, success/failure
+rates, average and nearest-rank P95 backend response time, slow requests,
+per-stage averages, hourly activity, and the most recent 20 system failures.
+Set `CHAT_SLOW_REQUEST_MS` in the environment to choose the response target;
+its initial value is 10,000 ms, not a course-specified requirement.
+
+The **Traffic & health** indicator uses the last five minutes. It turns yellow
+at 10 requests/minute (five-minute average), 5% system failures, or P95 above
+the response target; red at 30 requests/minute, 20% failures, or P95 above twice
+the target. The highest level wins. Configure the volume thresholds with
+`CHAT_TRAFFIC_WARNING_RPM` and `CHAT_TRAFFIC_CRITICAL_RPM`. Green with no recent
+requests is explicitly labeled idle, not evidence of a successful health check.
+The indicator reflects recorded requests, not live concurrency, and small
+samples can change its color quickly. Refresh the page to recalculate it.
+
+All requests to the chat endpoint are measured, including method/CSRF/input
+rejections. HTTP 429 and 5xx responses count as system failures; other 4xx
+responses are reported separately as client errors. Percentages use all
+requests as the denominator. Latencies include successful and failed requests;
+stage averages exclude stages a request did not reach. Hourly buckets include
+the partial first and current hours of the rolling window. Non-chat endpoints
+and evaluation CLI runs are not counted.
+
+The independent `ChatRequestMetric` table stores a random request identifier,
+timestamp, response status, timings, and a fixed error category. It stores no
+message text, answer text, API keys, user identifiers, or raw exceptions.
+`chat.monitoring` provides recording/summary/hourly/failure functions that future
+usage-log work can reuse. Knowledge-base Clear/Reload does not delete metrics.
+Metrics are currently retained until explicitly removed from the database.
+
+The collector records backend time through response creation, excluding its
+own metrics insert, network transfer, and browser rendering. A metrics write
+failure is logged without altering the chat response. A worker forcibly killed
+by the hosting platform may not persist a record; investigate such failures
+using platform logs.
+
 ## Deploying
 
 Settings read from environment variables:

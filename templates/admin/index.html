@@ -1,0 +1,9 @@
+{% extends "admin/index.html" %}
+
+{% block content %}
+<section class="module" aria-labelledby="monitoring-heading">
+  <h2 id="monitoring-heading">System monitoring</h2>
+  <p><a href="{% url 'chat:performance_dashboard' %}">System performance</a> — View chat traffic, response times, and failures.</p>
+</section>
+{{ block.super }}
+{% endblock %}
