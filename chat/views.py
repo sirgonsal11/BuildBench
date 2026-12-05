@@ -169,6 +169,13 @@ def send_message(request):
             if component_request["budget_scope"] == "component"
             else None
         )
+        storage_options = {}
+        if component_request["component_type"] == "storage":
+            requirements = recommendations.resolve_storage_requirements(
+                message, history, query_type=query_type,
+            )
+            if requirements["minimum_gb"] is not None or requirements["require_ssd"]:
+                storage_options = requirements
         chunks = timed_call(
             request,
             'retrieval',
@@ -177,7 +184,21 @@ def send_message(request):
             budget=budget,
             query=search_query,
             limit=3,
+            **storage_options,
         )
+        if storage_options and not chunks:
+            return JsonResponse({
+                'reply': ('The indexed dataset has no verified priced storage options '
+                          'that meet all your stated budget, capacity, and drive-type '
+                          'requirements. This does not mean no such products exist; '
+                          'the dataset may lack capacity, SSD identification, or pricing '
+                          'evidence. I have not substituted smaller or unverified drives.'),
+                'sources': [],
+                'usage': None,
+                'truncated': False,
+                'category': category,
+                'query_type': query_type,
+            })
     else:
         chunks = timed_call(
             request,

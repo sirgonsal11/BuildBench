@@ -232,6 +232,29 @@ _REQUEST = re.compile(
 )
 
 
+def _explicit_component_target(text):
+    """Find a component being requested, rather than a build preference."""
+    names = rf'(?:{_COMPONENT_PATTERN})'
+    return bool(re.search(
+        rf'\b(?:recommend|suggest|choose|buy|buying|upgrade|looking for|'
+        rf'start with|focus on|switch to)\s+(?:(?:me|a|an|the|new|good|better)\s+)*{names}\b'
+        rf'|\b(?:which|what)\s+(?:(?:new|good|better)\s+)*{names}\b'
+        rf'|\b{names}\s+(?:should i (?:buy|get|choose)|budget|alone|only)\b'
+        rf'|\b(?:need|want)\s+(?:(?:a|an|the|new)\s+)*{names}\s+instead\b', text
+    ))
+
+
+def _whole_build_target(text):
+    """Recognize requests for a build and tower-only budget clarification."""
+    return bool(re.search(
+        r'\b(?:recommend|suggest|choose|plan|give me|need|want)\s+'
+        r'(?:(?:a|an|the|my|new|first|starting|gaming|desktop|complete|full)\s+)*'
+        r'(?:pc(?:\s+build)?|computer|build|system)\b'
+        r'|\b(?:whole|entire|complete|full)\s+build\b'
+        r'|\b(?:tower only|just the tower|tower itself)\b', text
+    ))
+
+
 def _empty_request():
     return {'component_type': None, 'budget_amount': None, 'budget_scope': None}
 
@@ -303,12 +326,18 @@ def _request_details(message):
         }
         if len(named_components) == 1 and re.match(
             r'\s+(?:(?:just|only)\s+)?(?:on|for)\s+'
-            r'(?:it|(?:this|that)\s+(?:part|component))\b',
+            r'(?:it|(?:this|that)\s+(?:part|component)|a\s+new\s+one)\b',
             text[money[0].end():],
         ):
             scope = 'component'
 
+    whole_build = _whole_build_target(text) and not _explicit_component_target(text)
+    if whole_build:
+        component, scope = None, 'build'
+
     return {
+        '_whole_build': whole_build,
+        '_explicit_target': _explicit_component_target(text),
         'component_type': component,
         'budget_amount': amount,
         'budget_scope': scope,
@@ -331,6 +360,14 @@ def extract_component_request(message):
 def _merge_request(state, message):
     details = _request_details(message)
     component = details['component_type']
+    if details['_whole_build']:
+        state = dict(state, component_type=None)
+    elif (state['component_type'] is None and state['budget_scope'] == 'build'
+          and not details['_explicit_target']
+          and details['budget_scope'] != 'component'
+          and not details['_reset']):
+        # A case size, installed CPU, or memory preference is not a new target.
+        component = None
     if details['_reset'] or details['_ambiguous_target']:
         state = _empty_request()
     if component and component != state['component_type']:
@@ -448,3 +485,51 @@ def filter_storage_records(records, minimum_gb, require_ssd=False):
         matches.append(record)
 
     return matches
+def resolve_storage_requirements(message, history=(), query_type='NEW'):
+    """Replay explicit storage requirements; never use assistant suggestions.
+
+    Capacity uses advertised decimal GB (1 TB = 1000 GB). Unknown or multiple
+    capacities are not guessed. Changing components or starting over clears
+    storage constraints; a budget-only follow-up preserves them.
+    """
+    state = _empty_request()
+    constraints = {'minimum_gb': None, 'require_ssd': False}
+    turns = list(history) if query_type in ('FOLLOW_UP', 'HYBRID') else []
+    for turn in [*turns, {'role': 'user', 'content': message}]:
+        text = turn.get('content')
+        if turn.get('role') != 'user' or not isinstance(text, str):
+            continue
+        details = _request_details(text)
+        updated = _merge_request(state, text)
+        if (details['_reset'] or details['_ambiguous_target']
+                or updated['component_type'] != 'storage'
+                or state['component_type'] != 'storage'):
+            constraints = {'minimum_gb': None, 'require_ssd': False}
+        state = updated
+        if state['component_type'] != 'storage':
+            continue
+
+        # Existing hardware is context, not a requested minimum capacity.
+        clauses = []
+        for clause in re.split(r'[!?;]|\.(?=\s|$)', text.casefold()):
+            owned = list(_OWNED.finditer(clause))
+            if owned and not _REQUEST.search(clause[owned[-1].end():]):
+                continue
+            clauses.append(clause)
+        requested = ' '.join(clauses)
+        # RAM and VRAM sizes are not drive capacities.
+        requested = re.sub(r'\b\d+(?:\.\d+)?\s*(?:gb|tb)\s+(?:ram|memory|vram)\b', '', requested)
+        if re.search(r'\b\d+(?:\.\d+)?\s*(?:tb|gb)\b', requested):
+            constraints['minimum_gb'] = storage_capacity_gb(requested)
+        if re.search(r'\b(?:any capacity|no (?:minimum )?capacity requirement)\b', requested):
+            constraints['minimum_gb'] = None
+        ssd = bool(re.search(r'\bssd\b|solid[- ]state', requested))
+        hdd = bool(re.search(r'\bhdd\b|hard drive', requested))
+        if ssd or hdd:
+            # HDD-only and either-type requests relax the SSD-only filter.
+            constraints['require_ssd'] = ssd and not hdd and not re.search(
+                r'\b(?:not|no|without)\s+(?:an?\s+)?ssd\b|ssd\s+(?:is\s+)?(?:not required|optional)',
+                requested,
+            )
+            constraints['require_ssd'] = bool(constraints['require_ssd'])
+    return constraints

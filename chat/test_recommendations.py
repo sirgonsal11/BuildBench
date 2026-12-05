@@ -38,6 +38,7 @@ EXTRACTION_CASES = [
     ('owned_cpu', 'I have a CPU. Recommend a GPU under $300.', expected('gpu', 300, 'component')),
     ('cooler', 'My CPU cooler budget is $60.', expected('cooler', 60, 'component')),
     ('multi_parts', 'Recommend a CPU and GPU under $500.', expected(None, 500)),
+    ('replacement_gpu_budget', 'I want to upgrade my GPU. I had a geforce 1080 before.' 'I am willing to spend $500 on a new one.', expected('gpu', 500, 'component')),
 ]
 for name, amount in [('negative', '$-300'), ('negative_prefix', '-$300'), ('zero', '$0'), ('malformed_comma', '$1,2'), ('suffix', '$300abc'), ('decimal_precision', '$1.234'), ('bad_k', '$300kfoo'), ('range', '$300-$400'), ('range_bare', '$300-400'), ('range_to', '$300 to 400'), ('multiple_amounts', '$300 or $400')]:
     EXTRACTION_CASES.append((name, 'My GPU budget is ' + amount, expected('gpu', None, 'component')))
@@ -393,6 +394,183 @@ class BudgetClarificationTests(unittest.TestCase):
             response = views.send_message(SimpleNamespace(method='POST', body=json.dumps({'message': 'Can you recommend a CPU?'}).encode()))
             self.assertIn('CPU alone', json.loads(response.content)['reply'])
             retrieve.assert_not_called()
+            generate.assert_not_called()
+
+
+
+class WholeBuildRegressionTests(unittest.TestCase):
+    initial = 'Recommend a gaming PC build for $1200.'
+    followup = 'The whole build, gaming at 1440p.'
+    final = ('The $1,200 is for the tower only. Standard-sized case, no peripherals. '
+             'Please give me a starting build using the available data, and clearly '
+             'identify any missing prices or compatibility information.')
+
+    def test_initial_build_has_no_component_target(self):
+        self.assertEqual(r.extract_component_request(self.initial), expected(None, 1200, 'build'))
+
+    def test_exact_three_turn_conversation(self):
+        history = [u(self.initial), a('Whole PC or specific components?'),
+                   u(self.followup), a('Peripherals? What case size?')]
+        self.assertEqual(r.resolve_component_request(self.final, history, 'FOLLOW_UP'),
+                         expected(None, 1200, 'build'))
+
+    def test_tower_message_is_safe_even_if_routed_new(self):
+        self.assertEqual(r.resolve_component_request(self.final, [], 'NEW'),
+                         expected(None, 1200, 'build'))
+
+    def test_build_preferences_do_not_select_a_component(self):
+        for message in ('Standard-sized case, no peripherals.', 'A quiet cooler.',
+                        '32GB RAM would be nice.'):
+            with self.subTest(message=message):
+                self.assertEqual(r.resolve_component_request(message, [u(self.initial)], 'FOLLOW_UP'),
+                                 expected(None, 1200, 'build'))
+
+    def test_explicit_gpu_switch_uses_new_allowance(self):
+        self.assertEqual(r.resolve_component_request(
+            "Let's start with the GPU. I can spend up to $400 on it.",
+            [u(self.initial), u(self.followup)], 'FOLLOW_UP'), expected('gpu', 400, 'component'))
+
+    def test_explicit_component_switch_does_not_inherit_build_budget(self):
+        self.assertEqual(r.resolve_component_request('Recommend a case.',
+                         [u(self.initial)], 'FOLLOW_UP'), expected('case'))
+
+    def test_switch_back_to_build_clears_component(self):
+        self.assertEqual(r.resolve_component_request('Actually, recommend the whole build for $1200.',
+                         [u('My GPU budget is $400.')], 'FOLLOW_UP'), expected(None, 1200, 'build'))
+
+    def test_gpu_request_with_whole_pc_budget_still_asks_allocation(self):
+        request = r.extract_component_request(
+            'I have $1200 to build a gaming PC. Which GPU should I get?')
+        self.assertEqual(request, expected('gpu', 1200, 'build'))
+        self.assertIn('allocate', r.recommendation_clarification(request))
+
+    def test_build_turns_use_normal_retrieval_and_generation(self):
+        from . import views
+        import json
+        history = []
+        for message in (self.initial, self.followup, self.final):
+            with self.subTest(message=message), \
+                 patch.object(views, 'route_query', return_value=(
+                     'RECOMMENDATION', 'FOLLOW_UP' if history else 'NEW', message)), \
+                 patch.object(views.knowledge_base, 'retrieve', return_value=[]) as retrieve, \
+                 patch.object(views.knowledge_base, 'retrieve_recommendation_context') as component_retrieve, \
+                 patch.object(views, 'generate_reply', return_value={'reply': 'Build guidance'}) as generate, \
+                 patch.object(views, 'timed_call', side_effect=lambda request, stage, fn, *args, **kwargs: fn(*args, **kwargs)) as timed:
+                response = views.send_message(SimpleNamespace(method='POST', body=json.dumps(
+                    {'message': message, 'history': history}).encode()))
+                self.assertEqual(json.loads(response.content)['reply'], 'Build guidance')
+                retrieve.assert_called_once_with(message, limit=views.RETRIEVAL_LIMIT)
+                component_retrieve.assert_not_called()
+                generate.assert_called_once()
+                self.assertEqual([call.args[1] for call in timed.call_args_list],
+                                 ['routing', 'retrieval', 'generation'])
+            history.extend([u(message), a('Build guidance')])
+
+
+
+class StorageRequestRegressionTests(unittest.TestCase):
+    def test_tb_and_ssd_request(self):
+        self.assertEqual(r.resolve_storage_requirements('I need a 2TB SSD under $150'),
+                         {'minimum_gb': Decimal('2000'), 'require_ssd': True})
+
+    def test_gb_request(self):
+        self.assertEqual(r.resolve_storage_requirements('Recommend a 500GB SSD for $80')['minimum_gb'], Decimal('500'))
+
+    def test_capacity_without_ssd(self):
+        self.assertEqual(r.resolve_storage_requirements('I need 2TB of storage for $150'),
+                         {'minimum_gb': Decimal('2000'), 'require_ssd': False})
+
+    def test_ssd_without_capacity(self):
+        self.assertEqual(r.resolve_storage_requirements('Recommend an SSD under $150'),
+                         {'minimum_gb': None, 'require_ssd': True})
+
+    def test_budget_followup_preserves_requirements(self):
+        self.assertEqual(r.resolve_storage_requirements('Increase my budget to $200.',
+            [u('I need a 2TB SSD under $150')], 'FOLLOW_UP'),
+            {'minimum_gb': Decimal('2000'), 'require_ssd': True})
+
+    def test_capacity_replacement(self):
+        self.assertEqual(r.resolve_storage_requirements('Actually, 1TB is enough.',
+            [u('I need a 2TB SSD under $150')], 'HYBRID')['minimum_gb'], Decimal('1000'))
+
+    def test_assistant_capacity_ignored(self):
+        self.assertEqual(r.resolve_storage_requirements('What about reliability?',
+            [u('I need a 2TB SSD under $150'), a('Consider a 500GB drive.')], 'FOLLOW_UP')['minimum_gb'], Decimal('2000'))
+
+    def test_component_change_clears_requirements(self):
+        self.assertEqual(r.resolve_storage_requirements('Actually, recommend a GPU.',
+            [u('I need a 2TB SSD under $150')], 'FOLLOW_UP'),
+            {'minimum_gb': None, 'require_ssd': False})
+
+    def test_new_request_ignores_history(self):
+        self.assertEqual(r.resolve_storage_requirements('Recommend storage for $100.',
+            [u('I need a 2TB SSD under $150')], 'NEW'),
+            {'minimum_gb': None, 'require_ssd': False})
+
+    def test_owned_drive_is_not_requested_capacity(self):
+        self.assertEqual(r.resolve_storage_requirements(
+            'I already have a 1TB SSD. Recommend a 2TB SSD under $150.'),
+            {'minimum_gb': Decimal('2000'), 'require_ssd': True})
+
+    def test_ram_capacity_is_not_storage_capacity(self):
+        self.assertEqual(r.resolve_storage_requirements(
+            'I need a 2TB SSD and 32GB RAM.')['minimum_gb'], Decimal('2000'))
+
+    def test_context_does_not_restore_unfiltered_rows_when_no_match(self):
+        with patch.object(kb, 'retrieve_component_candidates', return_value=[]) as candidates, \
+             patch.object(kb, 'retrieve') as retrieve:
+            self.assertEqual(kb.retrieve_recommendation_context(
+                'storage', Decimal('150'), '2TB SSD', minimum_gb=Decimal('2000'), require_ssd=True), [])
+            candidates.assert_called_once_with('storage', Decimal('150'), 3,
+                                               minimum_gb=Decimal('2000'), require_ssd=True)
+            retrieve.assert_not_called()
+
+    def test_real_candidate_filter_excludes_small_unknown_and_hdd(self):
+        source = SimpleNamespace(pk=5, title='Drives', source_type='web', location='https://example.test')
+        lines = [
+            'Drive Name: Small 1TB SSD | Disk Rating (higher is better): 50000 | Price (USD): $90',
+            'Drive Name: Large 2TB HDD | Disk Rating (higher is better): 40000 | Price (USD): $90',
+            'Drive Name: Unknown SSD | Disk Rating (higher is better): 30000 | Price (USD): $90',
+            'Drive Name: Expensive 2TB SSD | Disk Rating (higher is better): 25000 | Price (USD): $200',
+            'Drive Name: Matching 2TB SSD | Disk Rating (higher is better): 20000 | Price (USD): $140',
+        ]
+        chunk = SimpleNamespace(pk=1, source_id=5, source=source,
+                                content='\n'.join(lines), citation_url=None)
+        with patch.object(kb, 'DocumentChunk') as model, patch.object(kb, 'source_link', return_value='link'):
+            model.objects.select_related.return_value.filter.return_value.order_by.return_value = [chunk]
+            result = kb.retrieve_component_candidates('storage', 150, minimum_gb=2000, require_ssd=True)
+            self.assertEqual(len(result), 1)
+            self.assertIn('Matching 2TB SSD', result[0]['content'])
+            self.assertEqual(result[0]['source_id'], 5)
+
+    def test_view_passes_constraints_and_preserves_timing(self):
+        from . import views
+        import json
+        history = [u('I need a 2TB SSD under $150'), a('Here are some options.')]
+        for message, past, kind, budget in [
+            ('I need a 2TB SSD under $150', [], 'NEW', Decimal('150')),
+            ('Increase my budget to $200.', history, 'FOLLOW_UP', Decimal('200')),
+        ]:
+            with self.subTest(message=message), \
+                 patch.object(views, 'route_query', return_value=('RECOMMENDATION', kind, 'storage')), \
+                 patch.object(views.knowledge_base, 'retrieve_recommendation_context', return_value=[{'content': 'matching'}]) as retrieve, \
+                 patch.object(views, 'generate_reply', return_value={'reply': 'ok'}), \
+                 patch.object(views, 'timed_call', side_effect=lambda request, stage, fn, *args, **kwargs: fn(*args, **kwargs)) as timed:
+                views.send_message(SimpleNamespace(method='POST', body=json.dumps({'message': message, 'history': past}).encode()))
+                retrieve.assert_called_once_with('storage', budget=budget, query='storage', limit=3,
+                                                 minimum_gb=Decimal('2000'), require_ssd=True)
+                self.assertEqual([call.args[1] for call in timed.call_args_list], ['routing', 'retrieval', 'generation'])
+
+    def test_view_reports_no_verified_match_without_generation(self):
+        from . import views
+        import json
+        with patch.object(views, 'route_query', return_value=('RECOMMENDATION', 'NEW', 'storage')), \
+             patch.object(views.knowledge_base, 'retrieve_recommendation_context', return_value=[]), \
+             patch.object(views, 'generate_reply') as generate, \
+             patch.object(views, 'timed_call', side_effect=lambda request, stage, fn, *args, **kwargs: fn(*args, **kwargs)):
+            response = views.send_message(SimpleNamespace(method='POST', body=json.dumps(
+                {'message': 'I need a 2TB SSD under $150'}).encode()))
+            self.assertIn('no verified', json.loads(response.content)['reply'])
             generate.assert_not_called()
 
 

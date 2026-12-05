@@ -697,6 +697,12 @@ def retrieve_recommendation_context(
             component_type, budget, limit, **kwargs
         )
 
+        # A broad fallback can reintroduce drives rejected by the filters.
+        # Let the caller report missing verified evidence instead.
+        if (component_type == "storage" and not candidates
+                and (minimum_gb is not None or require_ssd)):
+            return []
+
     sources = list(KnowledgeSource.objects.filter(enabled=True))
     memory_query = "system memory RAM DIMM compatibility capacity speed"
     document_query = f"{query} system memory DIMM" if component_type == "ram" else query
