@@ -29,6 +29,13 @@ from ingestion.preprocessing import clean_text, split_passages
 from django.core.files.storage import default_storage
 from ingestion import readers
 
+from .recommendations import (
+    BENCHMARK_FIELDS,
+    filter_storage_records,
+    parse_component_rows,
+    select_component_candidates,
+)
+
 FETCH_TIMEOUT_SECONDS = 10
 # Kept modest: some sites drop connections when hit with many requests at once.
 MAX_PARALLEL_FETCHES = 4
@@ -534,7 +541,7 @@ def _log_retrieval(query, count, started):
     logger.info('retrieval: %.1f ms, %d chunks, query=%r', elapsed_ms, count, query[:80])
 
 
-def retrieve(query, limit=MAX_RETRIEVAL_RESULTS):
+def retrieve(query, limit=MAX_RETRIEVAL_RESULTS, *, source_ids=None):
     """Rank stored chunks against ``query`` by TF-IDF cosine similarity.
 
     Returns at most ``limit`` (max 20) dicts, best first, each with the
@@ -547,7 +554,15 @@ def retrieve(query, limit=MAX_RETRIEVAL_RESULTS):
     if not query:
         return []
 
-    chunks = list(DocumentChunk.objects.select_related('source').order_by('pk'))
+    queryset = DocumentChunk.objects.select_related("source").order_by("pk")
+
+    if source_ids is not None:
+        queryset = queryset.filter(
+            source_id__in=source_ids,
+            source__enabled=True,
+        )
+
+    chunks = list(queryset)
     if not chunks:
         return []
 
@@ -586,3 +601,198 @@ def retrieve(query, limit=MAX_RETRIEVAL_RESULTS):
         }
         for score, chunk in matches[:limit]
     ]
+
+def retrieve_component_candidates(
+    component_type, budget, limit=3, *, minimum_gb=None, require_ssd=False
+):
+    """Return priced CPU, GPU or storage evidence, preserving citations.
+
+    Scores rank candidates only within the requested component category. They
+    do not establish workload suitability or compatibility. Storage constraints
+    are optional and must be explicitly supplied by the caller.
+    """
+    if component_type not in BENCHMARK_FIELDS:
+        raise ValueError(
+            "Structured price retrieval supports CPU, GPU and storage."
+        )
+
+    records = []
+
+    chunks = (
+        DocumentChunk.objects
+        .select_related("source")
+        .filter(source__enabled=True)
+        .order_by("pk")
+    )
+
+    for chunk in chunks:
+        for record in parse_component_rows(chunk.content, component_type):
+            record["chunk"] = {
+                "chunk_id": chunk.pk,
+                "source_id": chunk.source_id,
+                "content": record["row"],
+                "source_title": chunk.source.title,
+                "source_type": chunk.source.source_type,
+                "source_reference": chunk.source.location,
+                "source_url": chunk.citation_url or (
+                    chunk.source.location
+                    if chunk.source.source_type == "web"
+                    else None
+                ),
+                "source_link": source_link(chunk.source),
+                "score": float(record["score"]),
+            }
+            records.append(record)
+
+    if component_type == "storage":
+        if minimum_gb is not None:
+            records = filter_storage_records(
+                records, minimum_gb, require_ssd=require_ssd
+            )
+        elif require_ssd:
+            records = [
+                record for record in records
+                if record["specifications"].get("drive_type") == "ssd"
+            ]
+
+    limit = max(1, min(int(limit), 20))
+    selected = select_component_candidates(records, budget, limit)
+
+    return [record["chunk"] for record in selected]
+
+
+def retrieve_gpu_candidates(budget, limit=3):
+    """Keep existing GPU-specific callers working."""
+    return retrieve_component_candidates("gpu", budget, limit)
+
+def _recommendation_labels(configuration, key):
+    """Ignore malformed optional source labels instead of breaking chat."""
+    if not isinstance(configuration, dict):
+        return []
+    values = configuration.get(key, [])
+    if not isinstance(values, list):
+        return []
+    return [value.strip().casefold() for value in values
+            if isinstance(value, str) and value.strip()]
+
+
+def retrieve_recommendation_context(
+    component_type, budget, query, limit=3, *, minimum_gb=None,
+    require_ssd=False,
+):
+    """Combine optional priced rows with component-relevant source evidence.
+
+    ``budget`` is a confirmed allowance for this component, or None. Never
+    pass a whole-build allowance here as a component budget. Reviews and
+    guides remain available without priced candidates. Other component types
+    use document evidence; this does not imply that their prices, compatibility
+    or workload suitability have been verified.
+    """
+    candidates = []
+    if component_type in BENCHMARK_FIELDS and budget is not None:
+        kwargs = {}
+        if component_type == "storage":
+            kwargs = {"minimum_gb": minimum_gb, "require_ssd": require_ssd}
+        candidates = retrieve_component_candidates(
+            component_type, budget, limit, **kwargs
+        )
+
+        # A broad fallback can reintroduce drives rejected by the filters.
+        # Let the caller report missing verified evidence instead.
+        if (component_type == "storage" and not candidates
+                and (minimum_gb is not None or require_ssd)):
+            return []
+
+    sources = list(KnowledgeSource.objects.filter(enabled=True))
+    memory_query = "system memory RAM DIMM compatibility capacity speed"
+    document_query = f"{query} system memory DIMM" if component_type == "ram" else query
+    guide_query = memory_query if component_type == "ram" else query
+    manual_ids = []
+    if component_type == "ram":
+        # A source's full model title must appear in the request. Do not infer
+        # the board's memory generation from its name or from another manual.
+        normalized_query = " ".join(re.findall(r"[a-z0-9]+", query.casefold()))
+        for source in sources:
+            title = getattr(source, "title", "")
+            if not re.search(r"\b(?:manual|user guide)\b", title, re.IGNORECASE):
+                continue
+            model = re.sub(r"\b(?:manual|user guide)\b", "", title, flags=re.IGNORECASE)
+            normalized_model = " ".join(re.findall(r"[a-z0-9]+", model.casefold()))
+            if (re.search(r"\d", normalized_model) and normalized_model
+                    and f" {normalized_model} " in f" {normalized_query} "):
+                manual_ids.append(source.pk)
+    guide_ids = []
+    detail_ids = []
+    model_source_ids = {}
+    for source in sources:
+        config = source.configuration
+        components = _recommendation_labels(config, "recommendation_components")
+        if component_type and component_type not in components:
+            continue
+        if not isinstance(config, dict):
+            continue
+        role = config.get("recommendation_role")
+        if role == "buying_guide":
+            guide_ids.append(source.pk)
+        elif role in ("review", "specifications"):
+            detail_ids.append(source.pk)
+            for name in _recommendation_labels(config, "recommendation_models"):
+                model_source_ids.setdefault(name, []).append(source.pk)
+
+    supporting = []
+    seen = {chunk["chunk_id"] for chunk in candidates}
+
+    def add_one(results):
+        for chunk in results:
+            if chunk["chunk_id"] not in seen:
+                supporting.append(chunk)
+                seen.add(chunk["chunk_id"])
+                return
+
+    # With priced candidates, prefer evidence about those exact models.
+    for candidate in candidates:
+        records = parse_component_rows(candidate["content"], component_type)
+        if not records:
+            continue
+        name = records[0]["name"]
+        ids = model_source_ids.get(name.casefold(), [])
+        if ids:
+            add_one(retrieve(f"{name} {query}", limit=5, source_ids=ids))
+        if len(supporting) >= 2:
+            break
+
+    # Without a shortlist, reviews/specifications can still supply supported
+    # options or explain what information is missing. They are not price-filtered.
+    if not candidates and detail_ids:
+        add_one(retrieve(document_query, limit=5, source_ids=detail_ids))
+    if len(supporting) < 2 and guide_ids:
+        add_one(retrieve(guide_query, limit=5, source_ids=guide_ids))
+
+    if not candidates:
+        # Component labels are retrieval hints, not an exclusive allowlist.
+        # Search enabled sources even when a tagged guide was found: an
+        # untagged motherboard manual can answer a RAM compatibility question.
+        # Use several chunks so a highly ranked cover page cannot occupy the
+        # sole slot for that manual. Keep broad results ahead of generic advice.
+        document_limit = max(5, min(int(limit), MAX_RETRIEVAL_RESULTS))
+        manual_chunks = (
+            retrieve(memory_query, limit=2, source_ids=manual_ids)
+            if manual_ids else []
+        )
+        ranked = retrieve(
+            document_query, limit=document_limit, source_ids=[s.pk for s in sources]
+        )
+        combined = []
+        included = set()
+        # Keep model-specific evidence and focused guide text ahead of broad
+        # matches, so the generation context limit does not bury them.
+        ordered = ([*manual_chunks, *supporting, *ranked]
+                   if component_type == "ram" else [*ranked, *supporting])
+        for chunk in ordered:
+            if chunk["chunk_id"] not in included:
+                combined.append(chunk)
+                included.add(chunk["chunk_id"])
+            if len(combined) >= document_limit:
+                break
+        return combined
+    return candidates + supporting[:2]

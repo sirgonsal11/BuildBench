@@ -9,7 +9,7 @@ from django.http import FileResponse, Http404, HttpResponseRedirect, JsonRespons
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
-from . import assembly, knowledge_base
+from . import assembly, knowledge_base, recommendations
 from .models import KnowledgeSource
 from .monitoring import timed_call
 from .services import GeminiError, generate_reply, route_query
@@ -139,8 +139,74 @@ def send_message(request):
     # One lightweight call picks the intent category (which selects the system
     # prompt) and rewrites the search query, so only related earlier keywords
     # reach retrieval.
-    category, query_type, search_query = timed_call(request, 'routing', route_query, message, history)
-    chunks = timed_call(request, 'retrieval', knowledge_base.retrieve, search_query, limit=RETRIEVAL_LIMIT)
+    category, query_type, search_query = timed_call(
+        request, 'routing', route_query, message, history,
+    )
+
+    component_request = recommendations.resolve_component_request(
+        message,
+        history,
+        query_type=query_type,
+    )
+
+    if (
+        category == "RECOMMENDATION"
+        and component_request["component_type"] is not None
+    ):
+        clarification = recommendations.recommendation_clarification(component_request)
+        if clarification:
+            return JsonResponse({
+                'reply': clarification,
+                'sources': [],
+                'usage': None,
+                'truncated': False,
+                'category': category,
+                'query_type': query_type,
+            })
+
+        budget = (
+            component_request["budget_amount"]
+            if component_request["budget_scope"] == "component"
+            else None
+        )
+        storage_options = {}
+        if component_request["component_type"] == "storage":
+            requirements = recommendations.resolve_storage_requirements(
+                message, history, query_type=query_type,
+            )
+            if requirements["minimum_gb"] is not None or requirements["require_ssd"]:
+                storage_options = requirements
+        chunks = timed_call(
+            request,
+            'retrieval',
+            knowledge_base.retrieve_recommendation_context,
+            component_request["component_type"],
+            budget=budget,
+            query=search_query,
+            limit=3,
+            **storage_options,
+        )
+        if storage_options and not chunks:
+            return JsonResponse({
+                'reply': ('The indexed dataset has no verified priced storage options '
+                          'that meet all your stated budget, capacity, and drive-type '
+                          'requirements. This does not mean no such products exist; '
+                          'the dataset may lack capacity, SSD identification, or pricing '
+                          'evidence. I have not substituted smaller or unverified drives.'),
+                'sources': [],
+                'usage': None,
+                'truncated': False,
+                'category': category,
+                'query_type': query_type,
+            })
+    else:
+        chunks = timed_call(
+            request,
+            'retrieval',
+            knowledge_base.retrieve,
+            search_query,
+            limit=RETRIEVAL_LIMIT,
+        )
 
     try:
         result = timed_call(request, 'generation', generate_reply, message, history, chunks, category=category)
