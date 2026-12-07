@@ -1,18 +1,27 @@
 import json
+import logging
 import os
+import re
+import time
+from decimal import Decimal
 from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
+from django.contrib.auth.decorators import user_passes_test
+from django.core.paginator import Paginator
 from django.core.files.storage import FileSystemStorage, default_storage
+from django.db.models import Avg, Sum
 from django.http import FileResponse, Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_GET, require_POST
 
 from . import assembly, knowledge_base, recommendations
-from .models import KnowledgeSource
+from .models import KnowledgeSource, UsageLog
 from .monitoring import timed_call
 from .services import GeminiError, generate_reply, route_query
+
+logger = logging.getLogger(__name__)
 
 MAX_MESSAGE_LENGTH = 2000
 MAX_HISTORY_CHARS = 200_000
@@ -136,84 +145,200 @@ def send_message(request):
     if history is None:
         return JsonResponse({'error': 'history must be a list of {role, content} turns.'}, status=400)
 
-    # One lightweight call picks the intent category (which selects the system
-    # prompt) and rewrites the search query, so only related earlier keywords
-    # reach retrieval.
-    category, query_type, search_query = timed_call(
-        request, 'routing', route_query, message, history,
-    )
-
-    component_request = recommendations.resolve_component_request(
-        message,
-        history,
-        query_type=query_type,
-    )
-
-    if (
-        category == "RECOMMENDATION"
-        and component_request["component_type"] is not None
-    ):
-        clarification = recommendations.recommendation_clarification(component_request)
-        if clarification:
-            return JsonResponse({
-                'reply': clarification,
-                'sources': [],
-                'usage': None,
-                'truncated': False,
-                'category': category,
-                'query_type': query_type,
-            })
-
-        budget = (
-            component_request["budget_amount"]
-            if component_request["budget_scope"] == "component"
-            else None
-        )
-        storage_options = {}
-        if component_request["component_type"] == "storage":
-            requirements = recommendations.resolve_storage_requirements(
-                message, history, query_type=query_type,
-            )
-            if requirements["minimum_gb"] is not None or requirements["require_ssd"]:
-                storage_options = requirements
-        chunks = timed_call(
-            request,
-            'retrieval',
-            knowledge_base.retrieve_recommendation_context,
-            component_request["component_type"],
-            budget=budget,
-            query=search_query,
-            limit=3,
-            **storage_options,
-        )
-        if storage_options and not chunks:
-            return JsonResponse({
-                'reply': ('The indexed dataset has no verified priced storage options '
-                          'that meet all your stated budget, capacity, and drive-type '
-                          'requirements. This does not mean no such products exist; '
-                          'the dataset may lack capacity, SSD identification, or pricing '
-                          'evidence. I have not substituted smaller or unverified drives.'),
-                'sources': [],
-                'usage': None,
-                'truncated': False,
-                'category': category,
-                'query_type': query_type,
-            })
-    else:
-        chunks = timed_call(
-            request,
-            'retrieval',
-            knowledge_base.retrieve,
-            search_query,
-            limit=RETRIEVAL_LIMIT,
-        )
-
+    started_at = time.perf_counter()
+    category = ''
+    query_type = ''
+    status_code = 500
+    outcome = UsageLog.Outcome.FAILED
+    input_tokens = output_tokens = None
+    reply_text = ''
+    citations = []
     try:
-        result = timed_call(request, 'generation', generate_reply, message, history, chunks, category=category)
+        # One lightweight call picks the intent category (which selects the system
+        # prompt) and rewrites the search query, so only related earlier keywords
+        # reach retrieval.
+        category, query_type, search_query = timed_call(
+            request, 'routing', route_query, message, history,
+        )
+
+        component_request = recommendations.resolve_component_request(
+            message,
+            history,
+            query_type=query_type,
+        )
+
+        if (
+            category == "RECOMMENDATION"
+            and component_request["component_type"] is not None
+        ):
+            clarification = recommendations.recommendation_clarification(component_request)
+            if clarification:
+                status_code = 200
+                outcome = UsageLog.Outcome.SUCCESS
+                reply_text = clarification
+                return JsonResponse({
+                    'reply': clarification,
+                    'sources': [],
+                    'usage': None,
+                    'truncated': False,
+                    'category': category,
+                    'query_type': query_type,
+                })
+
+            budget = (
+                component_request["budget_amount"]
+                if component_request["budget_scope"] == "component"
+                else None
+            )
+            storage_options = {}
+            if component_request["component_type"] == "storage":
+                requirements = recommendations.resolve_storage_requirements(
+                    message, history, query_type=query_type,
+                )
+                if requirements["minimum_gb"] is not None or requirements["require_ssd"]:
+                    storage_options = requirements
+            chunks = timed_call(
+                request,
+                'retrieval',
+                knowledge_base.retrieve_recommendation_context,
+                component_request["component_type"],
+                budget=budget,
+                query=search_query,
+                limit=3,
+                **storage_options,
+            )
+            if storage_options and not chunks:
+                reply_text = (
+                    'The indexed dataset has no verified priced storage options '
+                    'that meet all your stated budget, capacity, and drive-type '
+                    'requirements. This does not mean no such products exist; '
+                    'the dataset may lack capacity, SSD identification, or pricing '
+                    'evidence. I have not substituted smaller or unverified drives.'
+                )
+                status_code = 200
+                outcome = UsageLog.Outcome.NOT_COVERED
+                return JsonResponse({
+                    'reply': reply_text,
+                    'sources': [],
+                    'usage': None,
+                    'truncated': False,
+                    'category': category,
+                    'query_type': query_type,
+                })
+        else:
+            chunks = timed_call(
+                request,
+                'retrieval',
+                knowledge_base.retrieve,
+                search_query,
+                limit=RETRIEVAL_LIMIT,
+            )
+
+        result = timed_call(
+            request,
+            'generation',
+            generate_reply,
+            message,
+            history,
+            chunks,
+            category=category,
+        )
     except GeminiError as exc:
+        status_code = exc.status
+        reply_text = str(exc)
         return JsonResponse({'error': str(exc)}, status=exc.status)
-    # Shown in the chat UI next to the token count.
-    return JsonResponse({**result, 'category': category, 'query_type': query_type})
+    except Exception:
+        # Preserve the normal server error response while still logging the attempt.
+        raise
+    else:
+        status_code = 200
+        input_tokens = result.get('usage', {}).get('input_tokens')
+        output_tokens = result.get('usage', {}).get('output_tokens')
+        reply_text = result.get('reply', '')
+        citations = result.get('sources', [])
+        if not citations and _is_not_covered_reply(reply_text):
+            outcome = UsageLog.Outcome.NOT_COVERED
+        else:
+            outcome = UsageLog.Outcome.SUCCESS
+        return JsonResponse({**result, 'category': category, 'query_type': query_type})
+    finally:
+        try:
+            UsageLog.objects.create(
+                question=message,
+                response_time_seconds=Decimal(
+                    str(max(0, time.perf_counter() - started_at))
+                ).quantize(Decimal('0.001')),
+                outcome=outcome,
+                status_code=status_code,
+                input_tokens=input_tokens,
+                output_tokens=output_tokens,
+                response=reply_text,
+                citations=citations,
+            )
+        except Exception:
+            logger.warning('Could not persist chat usage log.')
+
+
+def _is_not_covered_reply(reply):
+    """Recognize the explicit dataset-coverage response directed by the prompt."""
+    return bool(re.search(
+        r'\b(?:provided\s+)?dataset\s+(?:does\s+not|doesn\'t)\s+cover\b',
+        reply,
+        flags=re.IGNORECASE,
+    ))
+
+
+@user_passes_test(lambda user: user.is_superuser, login_url='/admin/login/')
+@require_GET
+def usage_logs(request):
+    logs = UsageLog.objects.all()
+    total_queries = logs.count()
+    successful_queries = logs.filter(outcome=UsageLog.Outcome.SUCCESS).count()
+    failed_queries = logs.filter(outcome=UsageLog.Outcome.FAILED).count()
+    not_covered_queries = logs.filter(outcome=UsageLog.Outcome.NOT_COVERED).count()
+    measurable_queries = successful_queries + failed_queries
+    aggregates = logs.aggregate(
+        average_response_time=Avg('response_time_seconds'),
+        input_tokens=Sum('input_tokens'),
+        output_tokens=Sum('output_tokens'),
+    )
+    input_tokens = aggregates['input_tokens'] or 0
+    output_tokens = aggregates['output_tokens'] or 0
+    return render(
+        request,
+        'chat/usage_logs.html',
+        {
+            'page_obj': Paginator(logs, 50).get_page(request.GET.get('page')),
+            'total_queries': total_queries,
+            'successful_queries': successful_queries,
+            'failed_queries': failed_queries,
+            'not_covered_queries': not_covered_queries,
+            'success_rate': (
+                successful_queries / measurable_queries * 100 if measurable_queries else None
+            ),
+            'average_response_time': aggregates['average_response_time'],
+            'input_tokens': input_tokens,
+            'output_tokens': output_tokens,
+            'total_tokens': input_tokens + output_tokens,
+        },
+    )
+
+
+@user_passes_test(lambda user: user.is_superuser, login_url='/admin/login/')
+@require_POST
+def usage_log_delete(request, log_id):
+    log = get_object_or_404(UsageLog, pk=log_id)
+    log.delete()
+    messages.success(request, 'Usage log entry deleted.')
+    return redirect('chat:usage_logs')
+
+
+@user_passes_test(lambda user: user.is_superuser, login_url='/admin/login/')
+@require_POST
+def usage_logs_clear(request):
+    UsageLog.objects.all().delete()
+    messages.success(request, 'All usage logs were cleared.')
+    return redirect('chat:usage_logs')
 
 
 @staff_member_required

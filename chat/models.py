@@ -96,3 +96,28 @@ class KnowledgeBaseState(models.Model):
 
     def __str__(self):
         return f'Knowledge base: {self.get_status_display()}'
+
+
+class UsageLog(models.Model):
+    """Metadata for one validated chatbot question and its response."""
+
+    class Outcome(models.TextChoices):
+        SUCCESS = 'success', 'Success'
+        FAILED = 'failed', 'Failed'
+        NOT_COVERED = 'not_covered', 'Not covered'
+
+    question = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    response_time_seconds = models.DecimalField(max_digits=12, decimal_places=3)
+    outcome = models.CharField(max_length=16, choices=Outcome.choices, default=Outcome.FAILED)
+    status_code = models.PositiveSmallIntegerField()
+    input_tokens = models.PositiveIntegerField(null=True, blank=True)
+    output_tokens = models.PositiveIntegerField(null=True, blank=True)
+    response = models.TextField(blank=True)
+    citations = models.JSONField(default=list, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return f'Usage log {self.pk} ({self.created_at})'

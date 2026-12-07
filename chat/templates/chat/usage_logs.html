@@ -1,0 +1,107 @@
+{% extends "base.html" %}
+
+{% block title %}Usage logs · Buildbench{% endblock %}
+
+{% block body %}
+<main class="admin-shell">
+  <header class="admin-header">
+    <div>
+      <p class="eyebrow">Administrator</p>
+      <h1>Usage logs</h1>
+      <p class="admin-intro">Validated chatbot questions and response performance.</p>
+    </div>
+    <nav class="admin-nav" aria-label="Administrator navigation">
+      <a href="{% url 'chat:knowledge_base_dashboard' %}">Manage knowledge base</a>
+      <a href="{% url 'chat:index' %}">Back to chat</a>
+    </nav>
+  </header>
+
+  {% if messages %}
+  <div class="notices" aria-live="polite">
+    {% for message in messages %}<p class="notice notice-{{ message.tags }}">{{ message }}</p>{% endfor %}
+  </div>
+  {% endif %}
+
+  <section class="admin-card" aria-label="Usage summary">
+    <dl class="status-grid usage-summary">
+      <div><dt>Total queries</dt><dd>{{ total_queries }}</dd></div>
+      <div><dt>Average response time</dt><dd>{% if average_response_time != None %}{{ average_response_time|floatformat:3 }} seconds{% else %}—{% endif %}</dd></div>
+      <div><dt>Success rate</dt><dd>{% if success_rate != None %}{{ success_rate|floatformat:1 }}%{% else %}—{% endif %}</dd></div>
+      <div><dt>Successful replies</dt><dd>{{ successful_queries }}</dd></div>
+      <div><dt>Failed replies</dt><dd>{{ failed_queries }}</dd></div>
+      <div><dt>Not covered</dt><dd>{{ not_covered_queries }}</dd></div>
+      <div><dt>Total tokens</dt><dd>{{ total_tokens }}</dd></div>
+      <div><dt>Input tokens</dt><dd>{{ input_tokens }}</dd></div>
+      <div><dt>Output tokens</dt><dd>{{ output_tokens }}</dd></div>
+    </dl>
+  </section>
+
+  <section class="admin-card" aria-labelledby="usage-records-heading">
+    <div class="card-heading">
+      <div>
+        <p class="eyebrow">Newest first</p>
+        <h2 id="usage-records-heading">Query records</h2>
+      </div>
+      <span class="status-badge">{{ page_obj.paginator.count }} records</span>
+    </div>
+    <form class="usage-clear-form" action="{% url 'chat:usage_logs_clear' %}" method="post" onsubmit="return confirm('Clear all usage logs? This cannot be undone.');">
+      {% csrf_token %}
+      <button class="btn btn-danger" type="submit">Clear all usage logs</button>
+    </form>
+
+    {% if page_obj.object_list %}
+    <div class="usage-record-list">
+      <div class="usage-record-heading" aria-hidden="true">
+        <span>Time</span><span>Question</span><span>Result</span><span>Response time</span><span>Tokens</span><span></span>
+      </div>
+      {% for log in page_obj %}
+      <details class="usage-record">
+        <summary class="usage-record-summary">
+          <span class="usage-time"><span class="sr-only">Time: </span><span class="usage-time-date">{{ log.created_at|date:"M j, Y" }}</span><span class="usage-time-clock">{{ log.created_at|date:"g:i:s a T" }}</span></span>
+          <span class="usage-question-preview"><span class="sr-only">Question: </span>{{ log.question|truncatechars:120 }}</span>
+          <span><span class="sr-only">Result: </span><span class="usage-result outcome-{{ log.outcome }}">{{ log.get_outcome_display }} · {{ log.status_code }}</span></span>
+          <span><span class="sr-only">Response time: </span>{{ log.response_time_seconds|floatformat:3 }} seconds</span>
+          <span><span class="sr-only">Tokens: </span>{% if log.input_tokens != None %}{{ log.input_tokens }} in · {{ log.output_tokens|default_if_none:"—" }} out{% else %}—{% endif %}</span>
+          <span class="usage-expand-label">Details</span>
+        </summary>
+        <div class="usage-record-details">
+          <div class="usage-detail-block">
+            <h3>Question</h3>
+            <p>{{ log.question }}</p>
+          </div>
+          <div class="usage-detail-block">
+            <h3>Response</h3>
+            <p>{{ log.response|default:"—" }}</p>
+          </div>
+          <div class="usage-detail-block usage-detail-citations">
+            <h3>Cited sources</h3>
+            {% if log.citations %}
+            <ul class="usage-citations">
+              {% for citation in log.citations %}
+              <li><a href="{{ citation.url }}" target="_blank" rel="noopener noreferrer">[{{ citation.number }}] {{ citation.title }}</a></li>
+              {% endfor %}
+            </ul>
+            {% else %}<p>None</p>{% endif %}
+          </div>
+          <form class="usage-delete-form" action="{% url 'chat:usage_log_delete' log.id %}" method="post" onsubmit="return confirm('Delete this usage log entry?');">
+            {% csrf_token %}
+            <button class="btn btn-danger btn-small" type="submit">Delete entry</button>
+          </form>
+        </div>
+      </details>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="empty-copy">No validated chat queries have been logged yet.</p>
+    {% endif %}
+
+    {% if page_obj.paginator.num_pages > 1 %}
+    <nav class="usage-pagination" aria-label="Usage log pages">
+      {% if page_obj.has_previous %}<a href="?page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+      <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+      {% if page_obj.has_next %}<a href="?page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+    </nav>
+    {% endif %}
+  </section>
+</main>
+{% endblock %}
