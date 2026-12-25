@@ -1,4 +1,4 @@
-# Buildbench
+# BuildBench
 
 A RAG chatbot for custom PC building (CS 2340, Project 3). Django backend, plain HTML/CSS/JS frontend.
 
